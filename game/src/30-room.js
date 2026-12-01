@@ -1,0 +1,61 @@
+// STAGE 1 / room: procedural world per room (analytic terrain, instanced props, particles, day/night)
+const ROOM = { cur: null, group: null, size: 110, parts: null, kind: '' };
+ROOM.height = (x, z) => {
+  const p = ROOM.cur.seed, a = 1 + (p % 7) * .15, f = .045 + (p % 5) * .006;
+  const flat = Math.min(1, Math.max(0, (Math.hypot(x, z) - 6) / 14));
+  return flat * a * 2.2 * (Math.sin(x * f + p) * Math.cos(z * f * 1.3 + p * .7) + .5 * Math.sin((x + z) * f * 2.1 + p * .3));
+};
+ROOM.load = (floor, idx) => {
+  if (ROOM.group) { R.scene.remove(ROOM.group); ROOM.group.traverse(o => { o.geometry && o.geometry.dispose(); }); }
+  const def = ROOM.cur = TOWER.room(floor, idx), B = BIOMES[def.biome], rnd = G.rngFrom(def.seed), g = ROOM.group = new THREE.Group();
+  const S = ROOM.size, seg = 90, geo = new THREE.PlaneGeometry(S * 2, S * 2, seg, seg); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c1 = new THREE.Color(B.g1), c2 = new THREE.Color(B.g2), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = ROOM.height(x, z); pos.setY(i, h); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (h + 2) / 4 + Math.sin(x * .3 + z * .2) * .15))); col.set([c.r, c.g, c.b], i * 3); }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const ter = new THREE.Mesh(geo, R.toon(0xffffff, { vertexColors: true })); ter.receiveShadow = true; g.add(ter);
+  // props
+  const N = 170 + Math.floor(rnd() * 120), shapes = { tree: new THREE.ConeGeometry(1.5, 5, 7), rock: new THREE.DodecahedronGeometry(1.4), crystal: new THREE.OctahedronGeometry(1.2), cactus: new THREE.CapsuleGeometry(.5, 3, 4, 8), spike: new THREE.ConeGeometry(.8, 4, 5), mushroom: new THREE.SphereGeometry(1.4, 10, 6, 0, 6.3, 0, 1.7) };
+  const prop = new THREE.InstancedMesh(shapes[B.prop], R.toon(B.pc, { emissive: B.prop === 'crystal' ? B.pc : 0, emissiveIntensity: .35 }), N); prop.castShadow = true;
+  const trunk = B.prop === 'tree' ? new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .4, 2, 6), R.toon(0x7a5238), N) : null;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(); let k = 0;
+  for (let i = 0; i < N; i++) {
+    const x = (rnd() - .5) * S * 1.9, z = (rnd() - .5) * S * 1.9; if (Math.hypot(x, z) < 9) continue;
+    const s = .6 + rnd() * 1.4, y = ROOM.height(x, z); e.set(B.prop === 'crystal' ? (rnd() - .5) * .5 : 0, rnd() * 6.28, B.prop === 'crystal' ? (rnd() - .5) * .5 : 0); q.setFromEuler(e);
+    const lift = B.prop === 'tree' ? 3.5 * s : B.prop === 'cactus' ? 2 * s : B.prop === 'rock' ? .6 * s : 2 * s;
+    sc.set(s, s * (B.prop === 'crystal' ? 1.8 : 1), s); p.set(x, y + lift, z); m.compose(p, q, sc); prop.setMatrixAt(k, m);
+    if (trunk) { p.set(x, y + s, z); sc.set(s, s, s); m.compose(p, q, sc); trunk.setMatrixAt(k, m); } k++;
+  }
+  prop.count = k; g.add(prop); if (trunk) { trunk.count = k; trunk.castShadow = true; g.add(trunk); }
+  // portal ring at spawn (return point)
+  const ring = R.mesh(new THREE.TorusGeometry(2.2, .18, 10, 40), 0x7ad8ff, .03); ring.position.set(0, ROOM.height(0, 0) + 2.4, -6); ring.rotation.y = 0; ring.material.emissive = new THREE.Color(0x4ab0ff); ring.name = 'portal'; g.add(ring);
+  // ambient particles
+  const PN = 500, pp = new Float32Array(PN * 3), seeds = new Float32Array(PN * 3); for (let i = 0; i < PN; i++) { seeds[i * 3] = rnd(); seeds[i * 3 + 1] = rnd(); seeds[i * 3 + 2] = rnd(); }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+  ROOM.seeds = seeds; ROOM.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: B.pcol, size: B.part === 'snow' ? .25 : .18, transparent: true, opacity: .85, depthWrite: false })); ROOM.parts.frustumCulled = false; g.add(ROOM.parts);
+  R.scene.add(g); ROOM.kind = B.part; ROOM.B = B;
+  R.scene.background = new THREE.Color(B.sky); R.scene.fog = new THREE.Fog(B.sky, 45, 150);
+  ROOM.ring = ring; ROOM.apply();
+  G.onRoom && G.onRoom(def);
+};
+ROOM.apply = () => { // day / night cycle from game time (120 s per day)
+  const d = (G.t / 120) % 1, sun = Math.sin(d * Math.PI * 2), day = Math.max(0, Math.min(1, sun * 1.6 + .5)), B = ROOM.B;
+  R.sun.intensity = .12 + day * .65; R.hemi.intensity = .22 + day * .38;
+  R.sun.position.set(Math.cos(d * Math.PI * 2) * 50, 20 + sun * 40, 25);
+  const sky = new THREE.Color(B.sky).multiplyScalar(.25 + .75 * day); R.scene.background.copy(sky); R.scene.fog.color.copy(sky);
+};
+G.use('room', {
+  update() {
+    if (!ROOM.cur) return; ROOM.apply();
+    const a = ROOM.parts.geometry.attributes.position, s = ROOM.seeds, t = G.t, k = ROOM.kind, cx = G.focus ? G.focus.x : 0, cz = G.focus ? G.focus.z : 0, cy = G.focus ? G.focus.y : 0;
+    for (let i = 0; i < a.count; i++) {
+      const u = s[i * 3], v = s[i * 3 + 1], w = s[i * 3 + 2];
+      let x = (u - .5) * 60, z = (w - .5) * 60, y;
+      if (k === 'snow') y = 20 - ((t * 2 + v * 20) % 20), x += Math.sin(t + v * 9) * 1.2;
+      else if (k === 'embers' || k === 'bubbles') y = (t * 1.5 + v * 14) % 14, x += Math.sin(t * .8 + v * 9) * 1.5;
+      else if (k === 'dust') y = 1 + v * 4, x += (t * 2 + u * 60) % 60 - 30;
+      else y = 1 + v * 8 + Math.sin(t + u * 20) * .7, x += Math.sin(t * .5 + v * 9) * 2, z += Math.cos(t * .4 + u * 9) * 2;
+      a.setXYZ(i, cx + x, cy + y - (k === 'dust' ? 0 : 0), cz + z);
+    }
+    a.needsUpdate = true; ROOM.ring.rotation.z = t * .6;
+  }
+});

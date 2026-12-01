@@ -1,0 +1,39 @@
+// STAGE 1 / player: third-person movement, sprint, dodge roll, camera orbit, walk animation, creator and HUD
+const PL = { x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, roll: 0, rollCd: 0, stamina: 100, hp: 100, walk: 0 };
+G.focus = PL; G.roomFloor = 1; G.roomIdx = 1;
+PL.reset = () => { PL.x = 0; PL.z = 0; PL.roll = 0; };
+G.use('player', {
+  update(dt) {
+    const H = HERO.group; if (!H) return;
+    if (G.state === 'creator') { // slow showcase orbit around the hero
+      G.camYaw = Math.sin(G.t * .6) * .7; G.camPitch = .22; G.camDist = 4.2; PL.y = ROOM.height(0, 0); H.position.set(0, PL.y, 0); H.rotation.y = 0;
+      R.camera.position.set(Math.sin(G.camYaw) * 4.2, PL.y + 1.6, Math.cos(G.camYaw) * 4.2); R.camera.lookAt(0, PL.y + 1.2, 0); animate(0); return;
+    }
+    if (G.state !== 'play') return;
+    const k = G.keys, ix = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), iz = (k.KeyS ? 1 : 0) - (k.KeyW ? 1 : 0);
+    if (k.ArrowLeft || k.KeyQ) G.camYaw += 2 * dt; if (k.ArrowRight || k.KeyE) G.camYaw -= 2 * dt;
+    const sprint = k.ShiftLeft && PL.stamina > 1 && (ix || iz), sp = sprint ? 10 : 6, c = Math.cos(G.camYaw), s = Math.sin(G.camYaw);
+    let wx = ix * c + iz * s, wz = -ix * s + iz * c; const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
+    PL.rollCd -= dt;
+    if (k.Space && PL.roll <= 0 && PL.rollCd <= 0 && PL.stamina >= 20) { PL.roll = .4; PL.rollCd = .8; PL.stamina -= 20; PL.rvx = ix || iz ? wx : Math.sin(PL.face); PL.rvz = ix || iz ? wz : Math.cos(PL.face); }
+    if (PL.roll > 0) { PL.roll -= dt; PL.x += PL.rvx * 14 * dt; PL.z += PL.rvz * 14 * dt; PL.face = Math.atan2(PL.rvx, PL.rvz); }
+    else if (ix || iz) { PL.x += wx * sp * dt; PL.z += wz * sp * dt; PL.face = Math.atan2(wx, wz); PL.walk += dt * sp * 1.6; }
+    PL.stamina = Math.max(0, Math.min(100, PL.stamina + (sprint ? -15 : 12) * dt));
+    const lim = ROOM.size - 4; PL.x = Math.max(-lim, Math.min(lim, PL.x)); PL.z = Math.max(-lim, Math.min(lim, PL.z));
+    PL.y = ROOM.height(PL.x, PL.z); H.position.set(PL.x, PL.y + (PL.roll > 0 ? .25 : 0), PL.z); H.rotation.y = PL.face; H.rotation.x = PL.roll > 0 ? (.4 - PL.roll) / .4 * 6.28 : 0;
+    animate(ix || iz ? 1 : 0);
+    const d = G.camDist, cy = ROOM.height(PL.x - Math.sin(G.camYaw) * 0, PL.z) , cx = PL.x + Math.sin(G.camYaw) * d * Math.cos(G.camPitch), cz = PL.z + Math.cos(G.camYaw) * d * Math.cos(G.camPitch);
+    R.camera.position.set(cx, PL.y + 1.6 + Math.sin(G.camPitch) * d, cz); R.camera.lookAt(PL.x, PL.y + 1.3, PL.z);
+    if (G.keyPressed('BracketRight')) UI.go(G.roomFloor, G.roomIdx % TOWER.rooms + 1);
+    if (G.keyPressed('BracketLeft')) UI.go(G.roomFloor, (G.roomIdx + TOWER.rooms - 2) % TOWER.rooms + 1);
+    if (G.keyPressed('Equal')) UI.go(Math.min(TOWER.floors, G.roomFloor + 1), 1);
+    if (G.keyPressed('Minus')) UI.go(Math.max(1, G.roomFloor - 1), 1);
+    UI.hud();
+  }
+});
+function animate(moving) {
+  const P = HERO.parts, t = G.t, sw = moving ? Math.sin(PL.walk * 2.2) * .8 : 0;
+  if (!P.legL) return; P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = -sw * .8; P.armR.rotation.x = sw * .8;
+  P.head.rotation.z = Math.sin(t * 1.2) * .03; P.body.position.y = 1.0 + Math.sin(t * 2) * .012; if (P.tail) P.tail.rotation.z = Math.sin(t * 3) * .3;
+}
+const prev = {}; G.keyPressed = c => { const d = !!G.keys[c] && !prev[c]; prev[c] = !!G.keys[c]; return d; };
