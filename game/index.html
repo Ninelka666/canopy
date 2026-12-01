@@ -19,14 +19,21 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 .bar{width:240px;height:10px;background:#0008;border:1px solid #fff4;margin-top:6px}.bar i{display:block;height:100%}
 #hint{position:absolute;bottom:10px;left:16px;font-size:12px;opacity:.8;z-index:4;text-shadow:0 1px 3px #000}
 #clock{position:absolute;top:12px;right:16px;font-size:16px;z-index:4;margin-top:38px}
+#inv,#quest{position:absolute;right:16px;z-index:4;background:#0a0820b0;border:1px solid #3a5a8a;padding:8px 12px;font-size:13px;min-width:190px;white-space:pre-line}
+#inv{top:70px}#quest{top:210px}
+#prompt{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);z-index:4;background:#0a0820d0;border:1px solid #8ad8ff;padding:8px 16px;font-size:16px}
+#dlg{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);width:min(680px,92vw);z-index:6;background:#0a0820f0;border:1px solid #8ad8ff;padding:16px 20px}
+#dlg b{color:#8ad8ff;font-size:17px}#dlg p{white-space:pre-line;margin:8px 0 12px}#dlg button{margin:0 8px 0 0}
+#toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);z-index:7;background:#1a1040e0;border:1px solid #ffd86a;color:#ffe9a0;padding:8px 18px;font-size:16px;opacity:0;transition:opacity .3s}
 </style></head><body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="badge" hidden>0 FPS</div>
 <div id="creator" hidden></div>
 <div id="hud" hidden><div id="rname"></div><div id="rinfo"></div><div class="bar"><i id="hpf" style="background:#ff4a6a"></i></div><div class="bar"><i id="stf" style="background:#5ad0ff"></i></div></div>
 <div id="clock" hidden></div>
-<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | Drag mouse or Q/E orbit camera | [ ] change room | - = change floor | Esc menu</div>
-<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 1: engine, 10,000-room generator, hero creator</div>
+<div id="inv" hidden></div><div id="quest" hidden></div><div id="prompt" hidden></div><div id="dlg" hidden></div><div id="toast"></div>
+<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | H salve | Drag mouse or Q/E orbit camera | [ ] change room | - = change floor | Esc menu</div>
+<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 2: village, gathering, quests, trading</div>
 <label>Resolution <select id="res"><option>1280x720</option><option selected>1920x1080</option><option>2560x1440</option><option>3840x2160</option></select></label>
 <label>Density <select id="dens"><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>
 <label><input type="radio" name="mode" value="PLAY" checked> PLAY (external screen recording)</label>
@@ -112,6 +119,7 @@ TOWER.room = (floor, idx) => {
   const primary = (floor - 1) % BIOMES.length, biome = r() < .65 ? primary : Math.floor(r() * BIOMES.length);
   const boss = idx === TOWER.rooms, secret = !boss && r() < .06;
   const types = boss ? ['Boss Room'] : secret ? ['Secret Room', ROOM_TYPES[Math.floor(r() * 12)]] : [ROOM_TYPES[Math.floor(r() * 17)], ...(r() < .3 ? [ROOM_TYPES[Math.floor(r() * 17)]] : [])];
+  if (floor === 1 && idx === 1) return { floor, idx, seed: h, biome: 0, types: ['NPC Settlement', 'Trade Town'], danger: 1, boss: false, secret: false, village: true, title: 'Elven Village of Lyrenvale' };
   return { floor, idx, seed: h, biome, types: [...new Set(types)], danger: Math.min(10, 1 + Math.floor(floor / 11 + r() * 2 + (boss ? 3 : 0))), boss, secret };
 };
 // STAGE 1 / render: three.js toon (cel) shading, outlines, sky, lights, fog
@@ -126,29 +134,44 @@ G.use('render', {
     R.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
     R.renderer.setPixelRatio(G.dens); R.renderer.setSize(G.W, G.H, false);
     R.renderer.shadowMap.enabled = true; R.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    R.renderer.outputEncoding = THREE.sRGBEncoding;
     R.scene = new THREE.Scene();
     R.camera = new THREE.PerspectiveCamera(50, G.W / G.H, .1, 400);
     R.hemi = new THREE.HemisphereLight(0xffffff, 0x556677, .6); R.scene.add(R.hemi);
     R.sun = new THREE.DirectionalLight(0xfff0d8, .8); R.sun.position.set(30, 50, 20); R.sun.castShadow = true;
-    R.sun.shadow.mapSize.set(2048, 2048); const c = R.sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 140;
+    R.sun.shadow.mapSize.set(2048, 2048); R.sun.shadow.bias = -.0005; const c = R.sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 140;
     R.scene.add(R.sun, R.sun.target);
+    R.skyU = { top: { value: new THREE.Color(0x3a7ae0) }, bot: { value: new THREE.Color(0xcfeaff) } };
+    R.sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 16), new THREE.ShaderMaterial({ uniforms: R.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying vec3 v; void main(){ gl_FragColor = vec4(mix(bot, top, pow(clamp(v.y,0.,1.), .55)), 1.); }' }));
+    R.sky.renderOrder = -10; R.sky.frustumCulled = false; R.scene.add(R.sky);
+    R.clouds = new THREE.Group(); const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    for (let i = 0; i < 14; i++) { const c = new THREE.Group(), r = G.rngFrom(900 + i); for (let j = 0; j < 5; j++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(6 + r() * 6, 1), cm); b.position.set((j - 2) * 8 + r() * 4, r() * 3, r() * 6); b.scale.y = .55; c.add(b); } const a = i / 14 * 6.28; c.position.set(Math.cos(a) * 190, 55 + r() * 40, Math.sin(a) * 190); c.userData.a = a; R.clouds.add(c); }
+    R.scene.add(R.clouds); R.cloudMat = cm;
   },
-  render() { R.renderer.render(R.scene, R.camera); }
+  update() { if (!R.clouds) return; for (const c of R.clouds.children) { const a = c.userData.a + G.t * .004; c.position.x = Math.cos(a) * 190; c.position.z = Math.sin(a) * 190; c.lookAt(0, c.position.y, 0); } },
+  render() { R.sky.position.copy(R.camera.position); R.clouds.position.x = R.camera.position.x; R.clouds.position.z = R.camera.position.z; R.renderer.render(R.scene, R.camera); }
 });
 // STAGE 1 / room: procedural world per room (analytic terrain, instanced props, particles, day/night)
 const ROOM = { cur: null, group: null, size: 110, parts: null, kind: '' };
+const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+ROOM.edges = [10, 26, 42]; ROOM.colliders = [];
 ROOM.height = (x, z) => {
   const p = ROOM.cur.seed, a = 1 + (p % 7) * .15, f = .045 + (p % 5) * .006;
   const flat = Math.min(1, Math.max(0, (Math.hypot(x, z) - 6) / 14));
-  return flat * a * 2.2 * (Math.sin(x * f + p) * Math.cos(z * f * 1.3 + p * .7) + .5 * Math.sin((x + z) * f * 2.1 + p * .3));
+  const n = flat * a * 2.2 * (Math.sin(x * f + p) * Math.cos(z * f * 1.3 + p * .7) + .5 * Math.sin((x + z) * f * 2.1 + p * .3));
+  if (!ROOM.village) return n;
+  const d = -z; let cliff = 0, ramp = 0;
+  for (const e of ROOM.edges) { cliff += sm(e - 1, e + 1, d) * 3; ramp += Math.min(1, Math.max(0, (d - e + 4) / 8)) * 3; }
+  const w = 1 - sm(3, 5, Math.abs(x)), terr = cliff * (1 - w) + ramp * w;
+  return terr + n * (.12 + .88 * sm(34, 60, Math.abs(x)));
 };
 ROOM.load = (floor, idx) => {
   if (ROOM.group) { R.scene.remove(ROOM.group); ROOM.group.traverse(o => { o.geometry && o.geometry.dispose(); }); }
-  const def = ROOM.cur = TOWER.room(floor, idx), B = BIOMES[def.biome], rnd = G.rngFrom(def.seed), g = ROOM.group = new THREE.Group();
+  ROOM.colliders = []; const def = ROOM.cur = TOWER.room(floor, idx); ROOM.village = !!def.village; const B = BIOMES[def.biome], rnd = G.rngFrom(def.seed), g = ROOM.group = new THREE.Group();
   const S = ROOM.size, seg = 90, geo = new THREE.PlaneGeometry(S * 2, S * 2, seg, seg); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c1 = new THREE.Color(B.g1), c2 = new THREE.Color(B.g2), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = ROOM.height(x, z); pos.setY(i, h); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (h + 2) / 4 + Math.sin(x * .3 + z * .2) * .15))); col.set([c.r, c.g, c.b], i * 3); }
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = ROOM.height(x, z); pos.setY(i, h); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (h + 2) / 4 + Math.sin(x * .3 + z * .2) * .25 + Math.sin(x * 1.1) * Math.cos(z * 1.3) * .12))); if (Math.abs(ROOM.height(x, z + 1) - h) > 1.1) c.set(0x9a7a52).lerp(c2, .15); col.set([c.r, c.g, c.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
   const ter = new THREE.Mesh(geo, R.toon(0xffffff, { vertexColors: true })); ter.receiveShadow = true; g.add(ter);
   // props
@@ -157,7 +180,7 @@ ROOM.load = (floor, idx) => {
   const trunk = B.prop === 'tree' ? new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .4, 2, 6), R.toon(0x7a5238), N) : null;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(); let k = 0;
   for (let i = 0; i < N; i++) {
-    const x = (rnd() - .5) * S * 1.9, z = (rnd() - .5) * S * 1.9; if (Math.hypot(x, z) < 9) continue;
+    const x = (rnd() - .5) * S * 1.9, z = (rnd() - .5) * S * 1.9; if (Math.hypot(x, z) < 9) continue; if (ROOM.village && Math.abs(x) < 34 && z > -78 && z < 24) continue;
     const s = .6 + rnd() * 1.4, y = ROOM.height(x, z); e.set(B.prop === 'crystal' ? (rnd() - .5) * .5 : 0, rnd() * 6.28, B.prop === 'crystal' ? (rnd() - .5) * .5 : 0); q.setFromEuler(e);
     const lift = B.prop === 'tree' ? 3.5 * s : B.prop === 'cactus' ? 2 * s : B.prop === 'rock' ? .6 * s : 2 * s;
     sc.set(s, s * (B.prop === 'crystal' ? 1.8 : 1), s); p.set(x, y + lift, z); m.compose(p, q, sc); prop.setMatrixAt(k, m);
@@ -165,21 +188,22 @@ ROOM.load = (floor, idx) => {
   }
   prop.count = k; g.add(prop); if (trunk) { trunk.count = k; trunk.castShadow = true; g.add(trunk); }
   // portal ring at spawn (return point)
-  const ring = R.mesh(new THREE.TorusGeometry(2.2, .18, 10, 40), 0x7ad8ff, .03); ring.position.set(0, ROOM.height(0, 0) + 2.4, -6); ring.rotation.y = 0; ring.material.emissive = new THREE.Color(0x4ab0ff); ring.name = 'portal'; g.add(ring);
+  const ring = R.mesh(new THREE.TorusGeometry(2.2, .18, 10, 40), 0x7ad8ff, .03); ring.position.set(ROOM.village ? -11 : 0, ROOM.height(ROOM.village ? -11 : 0, ROOM.village ? 5 : -6) + 2.4, ROOM.village ? 5 : -6); ring.rotation.y = 0; ring.material.emissive = new THREE.Color(0x4ab0ff); ring.name = 'portal'; g.add(ring);
   // ambient particles
   const PN = 500, pp = new Float32Array(PN * 3), seeds = new Float32Array(PN * 3); for (let i = 0; i < PN; i++) { seeds[i * 3] = rnd(); seeds[i * 3 + 1] = rnd(); seeds[i * 3 + 2] = rnd(); }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
   ROOM.seeds = seeds; ROOM.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: B.pcol, size: B.part === 'snow' ? .25 : .18, transparent: true, opacity: .85, depthWrite: false })); ROOM.parts.frustumCulled = false; g.add(ROOM.parts);
+  VIL.build(def, g, rnd);
   R.scene.add(g); ROOM.kind = B.part; ROOM.B = B;
-  R.scene.background = new THREE.Color(B.sky); R.scene.fog = new THREE.Fog(B.sky, 45, 150);
+  R.scene.fog = new THREE.Fog(B.sky, 60, 190);
   ROOM.ring = ring; ROOM.apply();
   G.onRoom && G.onRoom(def);
 };
 ROOM.apply = () => { // day / night cycle from game time (120 s per day)
   const d = (G.t / 120) % 1, sun = Math.sin(d * Math.PI * 2), day = Math.max(0, Math.min(1, sun * 1.6 + .5)), B = ROOM.B;
-  R.sun.intensity = .12 + day * .65; R.hemi.intensity = .22 + day * .38;
+  R.sun.intensity = .1 + day * .55; R.hemi.intensity = .2 + day * .32;
   R.sun.position.set(Math.cos(d * Math.PI * 2) * 50, 20 + sun * 40, 25);
-  const sky = new THREE.Color(B.sky).multiplyScalar(.25 + .75 * day); R.scene.background.copy(sky); R.scene.fog.color.copy(sky);
+  const hor = new THREE.Color(B.sky).multiplyScalar(.22 + .78 * day), top = new THREE.Color(B.sky).lerp(new THREE.Color(0x2a6ee0), .55).multiplyScalar(.15 + .85 * day); R.skyU.bot.value.copy(hor); R.skyU.top.value.copy(top); R.scene.fog.color.copy(hor); R.cloudMat.color.setScalar(.3 + .7 * day);
 };
 G.use('room', {
   update() {
@@ -197,10 +221,91 @@ G.use('room', {
     a.needsUpdate = true; ROOM.ring.rotation.z = t * .6;
   }
 });
+// STAGE 2 / village: terraced elven village (A-frame houses, stairs, big leafy trees, banners, market), gatherables, NPCs
+const VIL = { npcs: [], gath: [] };
+const GK = { herb: { n: 'Moonherb', c: 0xb070ff, xp: 6, price: 3 }, mushroom: { n: 'Sunshroom', c: 0xff8a3a, xp: 8, price: 5 }, crystal: { n: 'Aether Crystal', c: 0x5ad0ff, xp: 14, price: 12 } };
+const T = (c, o) => R.toon(c, o), M = (geo, c, o = 0) => R.mesh(geo, c, o);
+function box(w, h, d, c, o = .02) { return M(new THREE.BoxGeometry(w, h, d), c, o); }
+VIL.house = (x, z, s, yaw, tall) => {
+  const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y - .3, z); g.rotation.y = yaw; g.scale.setScalar(s);
+  const body = box(4, 3.2, 4, 0xb8743a); body.position.y = 1.6; g.add(body);
+  for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const p = box(.3, 3.4, .3, 0x6a3a1e, .015); p.position.set(px, 1.7, pz); g.add(p); }
+  const band = box(4.1, .22, 4.1, 0x6a3a1e, .015); band.position.y = 2.2; g.add(band);
+  const rh = tall ? 7 : 4.8, roof = M(new THREE.ConeGeometry(3.7, rh, 4), 0x1f9a8e, .035); roof.rotation.y = Math.PI / 4; roof.position.y = 3.2 + rh / 2; g.add(roof);
+  const rim = M(new THREE.ConeGeometry(4.3, .9, 4), 0xe8803a, .03); rim.rotation.y = Math.PI / 4; rim.position.y = 3.35; g.add(rim);
+  const fin = M(new THREE.ConeGeometry(.12, 1, 6), 0xffd86a, .02); fin.position.y = 3.2 + rh + .4; g.add(fin);
+  const door = box(1.2, 2, .2, 0x3a2010, .02); door.position.set(0, 1, 2.05); g.add(door);
+  const arch = M(new THREE.CylinderGeometry(.6, .6, .2, 12, 1, false, 0, Math.PI), 0x3a2010, .02); arch.rotation.set(Math.PI / 2, 0, Math.PI / 2); arch.position.set(0, 2, 2.05); g.add(arch);
+  for (const sx of [-1, 1]) { const w = box(.9, .9, .1, 0xffd070, .015); w.material = new THREE.MeshBasicMaterial({ color: 0xffcc66 }); w.position.set(sx * 1.4, 1.9, 2.03); g.add(w); }
+  const lan = M(new THREE.SphereGeometry(.18, 8, 8), 0xffc060, 0); lan.material = new THREE.MeshBasicMaterial({ color: 0xffd080 }); lan.position.set(1.1, 2.2, 2.3); g.add(lan);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  ROOM.colliders.push({ x, z, r: 3.1 * s }); return g;
+};
+VIL.tree = (x, z, s, rnd) => {
+  const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y - .2, z); g.scale.setScalar(s);
+  const trunk = M(new THREE.CylinderGeometry(.55, 1.0, 7, 8), 0x7a5238, .03); trunk.position.y = 3.5; trunk.rotation.z = (rnd() - .5) * .15; g.add(trunk);
+  for (let i = 0; i < 3; i++) { const b = M(new THREE.CylinderGeometry(.18, .3, 3, 6), 0x7a5238, 0); b.position.set((i - 1) * 1.2, 6, 0); b.rotation.z = (i - 1) * -.7; g.add(b); }
+  const gr = [0x2f9a46, 0x3fb256, 0x238a3e, 0x55c466];
+  for (let i = 0; i < 11; i++) { const r = 2 + rnd() * 1.6, b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), T(gr[Math.floor(rnd() * 4)])); b.position.set((rnd() - .5) * 7, 7 + rnd() * 3.5, (rnd() - .5) * 7); b.castShadow = true; g.add(b); }
+  ROOM.colliders.push({ x, z, r: .9 * s }); return g;
+};
+VIL.banner = (x, z, c) => { const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y, z); const pole = M(new THREE.CylinderGeometry(.06, .08, 3.6, 6), 0x6a3a1e, .01); pole.position.y = 1.8; const f = new THREE.Mesh(new THREE.PlaneGeometry(.9, 1.7), new THREE.MeshToonMaterial({ color: c, side: THREE.DoubleSide, gradientMap: R.toonGrad })); f.position.set(.5, 2.6, 0); const top = M(new THREE.SphereGeometry(.12, 8, 8), 0xffd86a, 0); top.position.y = 3.7; g.add(pole, f, top); return g; };
+VIL.stall = (x, z) => {
+  const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y, z);
+  const counter = box(4, 1.1, 1.3, 0xa86a36); counter.position.set(0, .55, .6); g.add(counter);
+  for (const sx of [-1, 1]) { const p = box(.2, 3, .2, 0x6a3a1e, .01); p.position.set(sx * 2, 1.5, -.6); g.add(p); const p2 = box(.2, 2.4, .2, 0x6a3a1e, .01); p2.position.set(sx * 2, 1.2, 1.4); g.add(p2); }
+  for (let i = 0; i < 8; i++) { const st = box(.52, .1, 2.6, i % 2 ? 0x9ad8f0 : 0xff9ab0, .01); st.position.set(-1.8 + i * .52, 2.75 - .02 * i * 0, .4); st.rotation.x = .28; g.add(st); }
+  for (let i = 0; i < 5; i++) { const it = M(new THREE.SphereGeometry(.16, 8, 8), [0xff6a6a, 0xffd86a, 0x8ae06a, 0xb070ff, 0x5ad0ff][i], 0); it.position.set(-1.4 + i * .7, 1.28, .6); g.add(it); }
+  const crate = box(.9, .9, .9, 0x8a5a2a); crate.position.set(2.7, .45, .8); const crate2 = box(.8, .8, .8, 0x9a6a30); crate2.position.set(-2.8, .4, .9); g.add(crate, crate2);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); ROOM.colliders.push({ x, z: z + .6, r: 2.2 }); return g;
+};
+VIL.stairs = g => { for (const e of ROOM.edges) for (let i = 0; i < 10; i++) { const z = -(e - 4 + i * .8 + .4), s = box(5, .3, .85, 0xb8bcc6, .015); s.position.set(0, ROOM.height(0, z) - .02, z); s.receiveShadow = true; g.add(s); } };
+VIL.gather = (kind, x, z) => {
+  const g = new THREE.Group(), y = ROOM.height(x, z), k = GK[kind]; g.position.set(x, y, z);
+  if (kind === 'herb') { for (let i = 0; i < 4; i++) { const l = M(new THREE.ConeGeometry(.09, .7, 5), 0x3fb256, 0); l.position.set((i - 1.5) * .12, .35, 0); l.rotation.z = (i - 1.5) * .25; g.add(l); } const f = M(new THREE.SphereGeometry(.2, 8, 8), k.c, .02); f.position.y = .85; f.material.emissive = new THREE.Color(k.c).multiplyScalar(.35); g.add(f); }
+  else if (kind === 'mushroom') { const st = M(new THREE.CylinderGeometry(.12, .16, .5, 8), 0xf4e8d0, .02); st.position.y = .25; const cap = M(new THREE.SphereGeometry(.42, 12, 8, 0, 6.3, 0, 1.6), k.c, .02); cap.position.y = .5; g.add(st, cap); }
+  else { const c = M(new THREE.OctahedronGeometry(.45), k.c, .02); c.scale.y = 1.7; c.position.y = .8; c.material.emissive = new THREE.Color(k.c).multiplyScalar(.6); g.add(c); }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { kind, x, z, mesh: g, alive: true, t: 0 };
+};
+VIL.tag = (text, col = '#ffffff') => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'); x.font = 'bold 30px system-ui'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#1a1030'; x.strokeText(text, 128, 42); x.fillStyle = col; x.fillText(text, 128, 42); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); s.scale.set(3.2, .8, 1); s.renderOrder = 20; return s; };
+VIL.npc = (g, name, role, x, z, app) => {
+  const a = Object.assign({ gender: 'f', hairStyle: 2, height: 1, build: 1, acc: 0, parts: {} }, app), m = HERO.build3d(a), y = ROOM.height(x, z); m.position.set(x, y, z); g.add(m);
+  const tag = VIL.tag(name, '#ffffff'); tag.position.set(x, y + 2.9 * a.height, z); g.add(tag);
+  const mark = VIL.tag('!', '#ffd86a'); mark.scale.set(1.2, 1.2, 1); g.add(mark);
+  ROOM.colliders.push({ x, z, r: .7 }); return { name, role, x, z, y, a, mesh: m, tag, mark };
+};
+VIL.build = (def, g, rnd) => {
+  VIL.npcs = []; VIL.gath = []; const r = G.rngFrom(def.seed ^ 0x5bd1);
+  if (def.village) {
+    VIL.stairs(g);
+    for (const [x, z, s, yaw, t] of [[-17, -2, 1.1, .35, 0], [18, -4, 1, -.4, 0], [-16, -19, 1.05, .2, 1], [17, -18, 1.1, -.3, 0], [-14, -35, 1.15, .3, 0], [15, -34, 1, -.25, 1], [-20, -52, 1.2, .4, 1], [0, -56, 1.5, 0, 1], [20, -51, 1.1, -.4, 0]]) g.add(VIL.house(x, z, s, yaw, t));
+    g.add(VIL.stall(9, -17));
+    for (const [x, z, c] of [[-5, 3, 0x8a4ad8], [5, 3, 0xff8a3a], [-5, -14, 0x1f9a8e], [5, -14, 0x8a4ad8], [-5, -30, 0xff8a3a], [5, -30, 0x1f9a8e], [-4, -46, 0x8a4ad8], [4, -46, 0xff8a3a]]) g.add(VIL.banner(x, z, c));
+    for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1, x = side * (26 + r() * 22), z = 14 - r() * 80; g.add(VIL.tree(x, z, 1.1 + r() * .8, r)); }
+    for (const [x, z] of [[-30, -60], [30, -62], [-10, -70], [12, -72], [0, -80]]) g.add(VIL.tree(x, z, 1.8 + r() * .5, r));
+    // flowers + bushes
+    const N = 260, fl = new THREE.InstancedMesh(new THREE.ConeGeometry(.12, .5, 5), T(0xffffff), N), cols = [0xff9ad8, 0xffd86a, 0xb070ff, 0xffffff, 0xff7a5a], m = new THREE.Matrix4(); let k = 0;
+    for (let i = 0; i < N; i++) { const x = (r() - .5) * 80, z = 18 - r() * 90; if (Math.abs(x) < 4.5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + .5)) continue; if (Math.abs(ROOM.height(x, z + 1) - ROOM.height(x, z)) > .5) continue; m.makeTranslation(x, ROOM.height(x, z) + .25, z); fl.setMatrixAt(k, m); fl.setColorAt(k, new THREE.Color(cols[i % 5])); k++; }
+    fl.count = k; g.add(fl);
+    const bu = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), T(0x2f8a46), 90); k = 0;
+    for (let i = 0; i < 90; i++) { const x = (r() - .5) * 90, z = 16 - r() * 90; if (Math.abs(x) < 5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; const s = .6 + r() * .9; m.compose(new THREE.Vector3(x, ROOM.height(x, z) + s * .45, z), new THREE.Quaternion(), new THREE.Vector3(s * 1.2, s * .8, s * 1.2)); bu.setMatrixAt(k++, m); }
+    bu.count = k; bu.castShadow = true; g.add(bu);
+    VIL.npcs.push(VIL.npc(g, 'Elder Lyra', 'elder', -7, -3, { race: 'elf', hair: '#e8f0ff', eyes: '#7affc8', skin: '#ffe0c8', outfit: '#2fa88e', hairStyle: 3, gender: 'f' }));
+    VIL.npcs.push(VIL.npc(g, 'Merchant Tobin', 'merchant', 9, -15.2, { race: 'dwarf', hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#d84a6a', hairStyle: 0, gender: 'm', height: .92, build: 1.2 }));
+  }
+  // gatherables: scattered by seed so every room has something to collect
+  const n = def.village ? 34 : 26, W = def.village ? [[-40, 40], [-65, 20]] : [[-ROOM.size * .8, ROOM.size * .8], [-ROOM.size * .8, ROOM.size * .8]];
+  for (let i = 0; i < n; i++) {
+    const x = W[0][0] + r() * (W[0][1] - W[0][0]), z = W[1][0] + r() * (W[1][1] - W[1][0]); if (Math.hypot(x, z) < 6 || Math.abs(x) < 4 && def.village) continue;
+    if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue;
+    const q = r(), kind = q < .45 ? 'herb' : q < .8 ? 'mushroom' : 'crystal', e = VIL.gather(kind, x, z); g.add(e.mesh); VIL.gath.push(e);
+  }
+};
 // STAGE 1 / character: anime-style hero built from primitives (race features, hair, eyes, outfit, build, height)
 const HERO = { name: 'Hero', race: 'human', cls: 'warrior', gender: 'f', hairStyle: 0, hair: '#ff7ab8', eyes: '#5ad0ff', skin: '#ffd9c0', outfit: '#3a6fe0', height: 1, build: 1, acc: 1, group: null, parts: {} };
-HERO.build3d = () => {
-  const A = HERO, race = RACES.find(r => r.id === A.race), skin = new THREE.Color(A.skin), g = new THREE.Group(), P = A.parts = {};
+HERO.build3d = (A = HERO) => {
+  const race = RACES.find(r => r.id === A.race), skin = new THREE.Color(A.skin), g = new THREE.Group(), P = A.parts = {};
   const bw = .34 * A.build * (A.gender === 'm' ? 1.12 : 1), box = (geo, col, o = .02) => R.mesh(geo, col, o);
   const body = box(new THREE.CapsuleGeometry(bw, .55, 6, 12), A.outfit); body.position.y = 1.0; g.add(body); P.body = body;
   const skirt = box(new THREE.CylinderGeometry(bw * .9, bw * 1.5, .4, 12), new THREE.Color(A.outfit).multiplyScalar(.75)); skirt.position.y = .66; g.add(skirt);
@@ -253,27 +358,99 @@ G.use('player', {
     let wx = ix * c + iz * s, wz = -ix * s + iz * c; const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
     PL.rollCd -= dt;
     if (k.Space && PL.roll <= 0 && PL.rollCd <= 0 && PL.stamina >= 20) { PL.roll = .4; PL.rollCd = .8; PL.stamina -= 20; PL.rvx = ix || iz ? wx : Math.sin(PL.face); PL.rvz = ix || iz ? wz : Math.cos(PL.face); }
-    if (PL.roll > 0) { PL.roll -= dt; PL.x += PL.rvx * 14 * dt; PL.z += PL.rvz * 14 * dt; PL.face = Math.atan2(PL.rvx, PL.rvz); }
-    else if (ix || iz) { PL.x += wx * sp * dt; PL.z += wz * sp * dt; PL.face = Math.atan2(wx, wz); PL.walk += dt * sp * 1.6; }
+    const mv = (dx, dz) => { for (const [ax, az] of [[dx, 0], [0, dz]]) { const nx = PL.x + ax, nz = PL.z + az, d = Math.hypot(ax, az); if (!d) continue; if ((ROOM.height(nx, nz) - ROOM.height(PL.x, PL.z)) / d > .85) continue; if (ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4)) continue; PL.x = nx; PL.z = nz; } };
+    if (PL.roll > 0) { PL.roll -= dt; mv(PL.rvx * 14 * dt, PL.rvz * 14 * dt); PL.face = Math.atan2(PL.rvx, PL.rvz); }
+    else if (ix || iz) { mv(wx * sp * dt, wz * sp * dt); PL.face = Math.atan2(wx, wz); PL.walk += dt * sp * 1.6; }
     PL.stamina = Math.max(0, Math.min(100, PL.stamina + (sprint ? -15 : 12) * dt));
     const lim = ROOM.size - 4; PL.x = Math.max(-lim, Math.min(lim, PL.x)); PL.z = Math.max(-lim, Math.min(lim, PL.z));
     PL.y = ROOM.height(PL.x, PL.z); H.position.set(PL.x, PL.y + (PL.roll > 0 ? .25 : 0), PL.z); H.rotation.y = PL.face; H.rotation.x = PL.roll > 0 ? (.4 - PL.roll) / .4 * 6.28 : 0;
     animate(ix || iz ? 1 : 0);
     const d = G.camDist, cy = ROOM.height(PL.x - Math.sin(G.camYaw) * 0, PL.z) , cx = PL.x + Math.sin(G.camYaw) * d * Math.cos(G.camPitch), cz = PL.z + Math.cos(G.camYaw) * d * Math.cos(G.camPitch);
-    R.camera.position.set(cx, PL.y + 1.6 + Math.sin(G.camPitch) * d, cz); R.camera.lookAt(PL.x, PL.y + 1.3, PL.z);
+    R.camera.position.set(cx, Math.max(PL.y + 1.6 + Math.sin(G.camPitch) * d, ROOM.height(cx, cz) + 1.3), cz); R.camera.lookAt(PL.x, PL.y + 1.3, PL.z);
     if (G.keyPressed('BracketRight')) UI.go(G.roomFloor, G.roomIdx % TOWER.rooms + 1);
     if (G.keyPressed('BracketLeft')) UI.go(G.roomFloor, (G.roomIdx + TOWER.rooms - 2) % TOWER.rooms + 1);
     if (G.keyPressed('Equal')) UI.go(Math.min(TOWER.floors, G.roomFloor + 1), 1);
     if (G.keyPressed('Minus')) UI.go(Math.max(1, G.roomFloor - 1), 1);
     UI.hud();
+    if (G.keyPressed('KeyH') && INV.salve > 0 && PL.hp < 100) { INV.salve--; PL.hp = Math.min(100, PL.hp + 30); toast('Healing Salve used'); }
   }
 });
-function animate(moving) {
-  const P = HERO.parts, t = G.t, sw = moving ? Math.sin(PL.walk * 2.2) * .8 : 0;
+function animate(moving, P = HERO.parts) {
+  const t = G.t, sw = moving ? Math.sin(PL.walk * 2.2) * .8 : 0;
   if (!P.legL) return; P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = -sw * .8; P.armR.rotation.x = sw * .8;
   P.head.rotation.z = Math.sin(t * 1.2) * .03; P.body.position.y = 1.0 + Math.sin(t * 2) * .012; if (P.tail) P.tail.rotation.z = Math.sin(t * 3) * .3;
 }
 const prev = {}; G.keyPressed = c => { const d = !!G.keys[c] && !prev[c]; prev[c] = !!G.keys[c]; return d; };
+// STAGE 2 / interact: gathering, inventory, XP and levels, karma and reputation, quests (story, daily), NPC dialogue and trading
+const INV = { herb: 0, mushroom: 0, crystal: 0, coins: 20, salve: 1 };
+const PROG = { lvl: 1, xp: 0, karma: 0, rep: 0, done: {}, active: null, day: -1 };
+const QUESTS = {
+  q1: { title: 'Herb Gathering', need: { herb: 5 }, coins: 40, xp: 40, offer: 'Welcome, traveler. The Tower woke the old grove, and my potions are running low.\nBring me 5 Moonherbs (purple flowers) and I will pay you.', talk: 'The Moonherbs grow all over the village. Look for purple flowers.', done: 'Wonderful! These are fresh.' },
+  q2: { title: 'Treasures of the Grove', need: { mushroom: 3, crystal: 2 }, coins: 90, xp: 90, choice: 1, offer: 'The village shrine needs 3 Sunshrooms (orange) and 2 Aether Crystals (blue).\nThe crystals are rarer, search the terraces.', talk: 'Sunshrooms hide under the trees. Aether Crystals glow blue.', done: 'You found them! The shrine will shine again.\nThe village is poor. Will you donate half your reward?' },
+  daily: { title: 'Daily: Bountiful Harvest', need: { herb: 8 }, coins: 60, xp: 50, daily: 1, offer: 'A new day, a new order! The healers need 8 Moonherbs.\nThis request returns every in-game day.', talk: 'The healers are waiting for their Moonherbs.', done: 'Perfect, the healers will be glad.' },
+};
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 2600); }
+function addXp(n) { PROG.xp += n; while (PROG.xp >= PROG.lvl * 30) { PROG.xp -= PROG.lvl * 30; PROG.lvl++; PL.hp = 100; toast('LEVEL UP! You are level ' + PROG.lvl); } }
+function dlg(name, text, btns) {
+  G.state = 'dialog'; const d = $('dlg'); d.hidden = false; d.innerHTML = `<b>${name}</b><p>${text}</p>`;
+  for (const b of btns) { const e = document.createElement('button'); e.textContent = b.label; e.onclick = b.fn; d.appendChild(e); }
+}
+function closeDlg() { $('dlg').hidden = true; if (G.state === 'dialog') G.state = 'play'; }
+const need = q => Object.entries(q.need).map(([k, v]) => `${GK[k].n} ${Math.min(INV[k], v)}/${v}`).join(', ');
+function finishQuest(id, donate) {
+  const q = QUESTS[id]; for (const k in q.need) INV[k] -= q.need[k];
+  const coins = Math.round(q.coins * (donate ? .5 : 1)); INV.coins += coins; addXp(q.xp);
+  if (q.choice) { PROG.karma += donate ? 5 : -2; PROG.rep += donate ? 15 : 3; } else PROG.rep += 2;
+  if (q.daily) PROG.day = Math.floor(G.t / 120); else PROG.done[id] = 1;
+  PROG.active = null; toast(`Quest complete! +${coins} coins, +${q.xp} XP` + (q.choice ? (donate ? '  (Karma +5, Village reputation +15)' : '  (Karma -2)') : '')); closeDlg();
+}
+function elderTalk() {
+  const N = 'Elder Lyra', a = PROG.active, day = Math.floor(G.t / 120);
+  if (a) { const q = QUESTS[a], ok = Object.entries(q.need).every(([k, v]) => INV[k] >= v);
+    if (!ok) return dlg(N, q.talk + '\n\nProgress: ' + need(q), [{ label: 'I will keep looking', fn: closeDlg }]);
+    if (q.choice) return dlg(N, q.done, [{ label: 'Keep the full reward', fn: () => finishQuest(a, 0) }, { label: 'Donate half to the village', fn: () => finishQuest(a, 1) }]);
+    return dlg(N, q.done, [{ label: 'Turn in', fn: () => finishQuest(a, 0) }]); }
+  const next = ['q1', 'q2'].find(id => !PROG.done[id]) || (PROG.day !== day ? 'daily' : null);
+  if (!next) return dlg(N, 'You have done all I can ask today. Come back tomorrow.\nThe glowing ring near the village leads to other rooms of the Tower. Use [ and ] to travel.', [{ label: 'Farewell', fn: closeDlg }]);
+  const q = QUESTS[next]; dlg(N, q.offer + '\n\nReward: ' + q.coins + ' coins, ' + q.xp + ' XP', [{ label: 'Accept quest', fn: () => { PROG.active = next; closeDlg(); toast('Quest accepted: ' + q.title); } }, { label: 'Not now', fn: closeDlg }]);
+}
+const price = k => Math.max(1, Math.round(GK[k].price * (.8 + .4 * ((G.hash(Math.floor(G.t / 120), k.length * 7) % 100) / 100))));
+function merchantTalk(msg) {
+  const N = 'Merchant Tobin', btns = [];
+  for (const k in GK) if (INV[k] > 0) btns.push({ label: `Sell all ${GK[k].n} (${INV[k]}) for ${INV[k] * price(k)}`, fn: () => { INV.coins += INV[k] * price(k); INV[k] = 0; merchantTalk('Pleasure doing business!'); } });
+  btns.push({ label: 'Buy Healing Salve (15)', fn: () => { if (INV.coins >= 15) { INV.coins -= 15; INV.salve++; merchantTalk('A fine salve. Press H to use it.'); } else merchantTalk('Not enough coins.'); } });
+  btns.push({ label: 'Leave', fn: closeDlg });
+  dlg(N, (msg || 'Fresh prices today! Prices change every day.') + `\n\nYour coins: ${INV.coins}   |   Today: Moonherb ${price('herb')}, Sunshroom ${price('mushroom')}, Crystal ${price('crystal')}`, btns);
+}
+let near = null;
+G.use('interact', {
+  update(dt) {
+    const gaz = G.state === 'play'; near = null; let bd = 1e9;
+    for (const e of VIL.gath) {
+      if (!e.alive) { if (G.t > e.t) { e.alive = true; e.mesh.visible = true; } continue; }
+      e.mesh.rotation.y = G.t * .8 + e.x; e.mesh.position.y = ROOM.height(e.x, e.z) + (e.kind === 'crystal' ? Math.sin(G.t * 2 + e.x) * .12 : 0);
+      const d = Math.hypot(PL.x - e.x, PL.z - e.z); if (gaz && d < 2.4 && d < bd) { bd = d; near = { type: 'g', e }; }
+    }
+    const day = Math.floor(G.t / 120);
+    for (const n of VIL.npcs) {
+      const d = Math.hypot(PL.x - n.x, PL.z - n.z); if (d < 9) n.mesh.rotation.y = Math.atan2(PL.x - n.x, PL.z - n.z);
+      animate(0, n.a.parts); n.mark.visible = n.role === 'elder' && !PROG.active && (['q1', 'q2'].some(id => !PROG.done[id]) || PROG.day !== day);
+      n.mark.position.set(n.x, n.y + 3.6 + Math.sin(G.t * 3) * .2, n.z);
+      if (gaz && d < 3.2 && d < bd + 100) { bd = d - 100; near = { type: 'n', n }; }
+    }
+    $('prompt').hidden = !near || G.state !== 'play';
+    if (near) $('prompt').textContent = near.type === 'g' ? '[F] Gather ' + GK[near.e.kind].n : '[F] Talk to ' + near.n.name;
+    if (gaz && near && G.keyPressed('KeyF')) {
+      if (near.type === 'g') { const e = near.e; e.alive = false; e.mesh.visible = false; e.t = G.t + 50; INV[e.kind]++; addXp(GK[e.kind].xp); toast('+1 ' + GK[e.kind].n); }
+      else near.n.role === 'elder' ? elderTalk() : merchantTalk();
+    } else G.keyPressed('KeyF');
+    if (G.state === 'play' || G.state === 'dialog') {
+      $('inv').hidden = $('quest').hidden = false;
+      $('inv').textContent = `Lv ${PROG.lvl}   XP ${PROG.xp}/${PROG.lvl * 30}\nCoins ${INV.coins}   Salves ${INV.salve}\nMoonherb ${INV.herb}  Sunshroom ${INV.mushroom}  Crystal ${INV.crystal}\nKarma ${PROG.karma}   Village rep ${PROG.rep}`;
+      const a = PROG.active; $('quest').textContent = a ? 'QUEST: ' + QUESTS[a].title + '\n' + need(QUESTS[a]) : 'No active quest.\nTalk to Elder Lyra.';
+    }
+  }
+});
 // STAGE 1 / ui: character creator (race, class, appearance) and HUD. All text is English.
 const UI = {};
 const $ = id => document.getElementById(id);
@@ -300,7 +477,7 @@ UI.buildCreator = () => {
   $('enter').onclick = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; PL.reset(); $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; };
 };
 UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); };
-G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `Floor ${d.floor} / Room ${d.idx}  -  ${B.n}`; $('rinfo').textContent = `${d.types.join(' + ')}  |  Danger ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  BOSS' : ''); };
+G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `Floor ${d.floor} / Room ${d.idx}  -  ${d.title || B.n}`; $('rinfo').textContent = `${d.types.join(' + ')}  |  Danger ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  BOSS' : ''); };
 UI.hud = () => { $('hpf').style.width = PL.hp + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / 120) % 1; $('clock').textContent = 'Day ' + (1 + Math.floor(G.t / 120)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });
 // STAGE 1 / shell: start panel, PLAY / RECORD / EXPORT PNG FRAMES, fps badge
@@ -342,7 +519,8 @@ async function exportLoop() { // exactly 1/60 s of game time per frame, independ
     $('badge').textContent = 'EXPORT ' + n + ' frames  t=' + (n / 60).toFixed(2) + 's  (Esc = stop)';
   }
 }
-addEventListener('keydown', e => { if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
+addEventListener('keydown', e => { if (e.code === 'Escape' && G.state === 'dialog') { closeDlg(); return; }
+  if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
 $('go').onclick = start;
 window.__start = start;
 </script></body></html>

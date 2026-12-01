@@ -19,14 +19,21 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 .bar{width:240px;height:10px;background:#0008;border:1px solid #fff4;margin-top:6px}.bar i{display:block;height:100%}
 #hint{position:absolute;bottom:10px;left:16px;font-size:12px;opacity:.8;z-index:4;text-shadow:0 1px 3px #000}
 #clock{position:absolute;top:12px;right:16px;font-size:16px;z-index:4;margin-top:38px}
+#inv,#quest{position:absolute;right:16px;z-index:4;background:#0a0820b0;border:1px solid #3a5a8a;padding:8px 12px;font-size:13px;min-width:190px;white-space:pre-line}
+#inv{top:70px}#quest{top:210px}
+#prompt{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);z-index:4;background:#0a0820d0;border:1px solid #8ad8ff;padding:8px 16px;font-size:16px}
+#dlg{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);width:min(680px,92vw);z-index:6;background:#0a0820f0;border:1px solid #8ad8ff;padding:16px 20px}
+#dlg b{color:#8ad8ff;font-size:17px}#dlg p{white-space:pre-line;margin:8px 0 12px}#dlg button{margin:0 8px 0 0}
+#toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);z-index:7;background:#1a1040e0;border:1px solid #ffd86a;color:#ffe9a0;padding:8px 18px;font-size:16px;opacity:0;transition:opacity .3s}
 </style></head><body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="badge" hidden>0 FPS</div>
 <div id="creator" hidden></div>
 <div id="hud" hidden><div id="rname"></div><div id="rinfo"></div><div class="bar"><i id="hpf" style="background:#ff4a6a"></i></div><div class="bar"><i id="stf" style="background:#5ad0ff"></i></div></div>
 <div id="clock" hidden></div>
-<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | Drag mouse or Q/E orbit camera | [ ] change room | - = change floor | Esc menu</div>
-<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 1: engine, 10,000-room generator, hero creator</div>
+<div id="inv" hidden></div><div id="quest" hidden></div><div id="prompt" hidden></div><div id="dlg" hidden></div><div id="toast"></div>
+<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | H salve | Drag mouse or Q/E orbit camera | [ ] change room | - = change floor | Esc menu</div>
+<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 2: village, gathering, quests, trading</div>
 <label>Resolution <select id="res"><option>1280x720</option><option selected>1920x1080</option><option>2560x1440</option><option>3840x2160</option></select></label>
 <label>Density <select id="dens"><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>
 <label><input type="radio" name="mode" value="PLAY" checked> PLAY (external screen recording)</label>

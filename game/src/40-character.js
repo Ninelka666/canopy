@@ -1,7 +1,7 @@
 // STAGE 1 / character: anime-style hero built from primitives (race features, hair, eyes, outfit, build, height)
 const HERO = { name: 'Hero', race: 'human', cls: 'warrior', gender: 'f', hairStyle: 0, hair: '#ff7ab8', eyes: '#5ad0ff', skin: '#ffd9c0', outfit: '#3a6fe0', height: 1, build: 1, acc: 1, group: null, parts: {} };
-HERO.build3d = () => {
-  const A = HERO, race = RACES.find(r => r.id === A.race), skin = new THREE.Color(A.skin), g = new THREE.Group(), P = A.parts = {};
+HERO.build3d = (A = HERO) => {
+  const race = RACES.find(r => r.id === A.race), skin = new THREE.Color(A.skin), g = new THREE.Group(), P = A.parts = {};
   const bw = .34 * A.build * (A.gender === 'm' ? 1.12 : 1), box = (geo, col, o = .02) => R.mesh(geo, col, o);
   const body = box(new THREE.CapsuleGeometry(bw, .55, 6, 12), A.outfit); body.position.y = 1.0; g.add(body); P.body = body;
   const skirt = box(new THREE.CylinderGeometry(bw * .9, bw * 1.5, .4, 12), new THREE.Color(A.outfit).multiplyScalar(.75)); skirt.position.y = .66; g.add(skirt);

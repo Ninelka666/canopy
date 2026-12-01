@@ -56,5 +56,6 @@ TOWER.room = (floor, idx) => {
   const primary = (floor - 1) % BIOMES.length, biome = r() < .65 ? primary : Math.floor(r() * BIOMES.length);
   const boss = idx === TOWER.rooms, secret = !boss && r() < .06;
   const types = boss ? ['Boss Room'] : secret ? ['Secret Room', ROOM_TYPES[Math.floor(r() * 12)]] : [ROOM_TYPES[Math.floor(r() * 17)], ...(r() < .3 ? [ROOM_TYPES[Math.floor(r() * 17)]] : [])];
+  if (floor === 1 && idx === 1) return { floor, idx, seed: h, biome: 0, types: ['NPC Settlement', 'Trade Town'], danger: 1, boss: false, secret: false, village: true, title: 'Elven Village of Lyrenvale' };
   return { floor, idx, seed: h, biome, types: [...new Set(types)], danger: Math.min(10, 1 + Math.floor(floor / 11 + r() * 2 + (boss ? 3 : 0))), boss, secret };
 };

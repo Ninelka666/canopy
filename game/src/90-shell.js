@@ -37,6 +37,7 @@ async function exportLoop() { // exactly 1/60 s of game time per frame, independ
     $('badge').textContent = 'EXPORT ' + n + ' frames  t=' + (n / 60).toFixed(2) + 's  (Esc = stop)';
   }
 }
-addEventListener('keydown', e => { if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
+addEventListener('keydown', e => { if (e.code === 'Escape' && G.state === 'dialog') { closeDlg(); return; }
+  if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
 $('go').onclick = start;
 window.__start = start;
