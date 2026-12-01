@@ -25,6 +25,7 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 #dlg{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);width:min(680px,92vw);z-index:6;background:#0a0820f0;border:1px solid #8ad8ff;padding:16px 20px}
 #dlg b{color:#8ad8ff;font-size:17px}#dlg p{white-space:pre-line;margin:8px 0 12px}#dlg button{margin:0 8px 0 0}
 #toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);z-index:7;background:#1a1040e0;border:1px solid #ffd86a;color:#ffe9a0;padding:8px 18px;font-size:16px;opacity:0;transition:opacity .3s}
+#presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px}#presets button{margin:0;padding:6px 2px;font-size:12px;letter-spacing:0}#presets small{display:block;color:#b8d0f0;font-size:10px}
 </style></head><body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="badge" hidden>0 FPS</div>
@@ -32,8 +33,8 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 <div id="hud" hidden><div id="rname"></div><div id="rinfo"></div><div class="bar"><i id="hpf" style="background:#ff4a6a"></i></div><div class="bar"><i id="stf" style="background:#5ad0ff"></i></div></div>
 <div id="clock" hidden></div>
 <div id="inv" hidden></div><div id="quest" hidden></div><div id="prompt" hidden></div><div id="dlg" hidden></div><div id="toast"></div>
-<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | H salve | Drag mouse or Q/E orbit camera | [ ] change room | - = change floor | Esc menu</div>
-<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 2: village, gathering, quests, trading</div>
+<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | H salve | Drag mouse or Q/E orbit camera | Esc menu</div>
+<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 3: big world, combat, 16 quests, hidden secrets</div>
 <label>Resolution <select id="res"><option>1280x720</option><option selected>1920x1080</option><option>2560x1440</option><option>3840x2160</option></select></label>
 <label>Density <select id="dens"><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>
 <label><input type="radio" name="mode" value="PLAY" checked> PLAY (external screen recording)</label>

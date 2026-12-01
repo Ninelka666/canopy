@@ -1,10 +1,20 @@
 // STAGE 1 / ui: character creator (race, class, appearance) and HUD. All text is English.
 const UI = {};
+const PRESETS = [
+  { name: 'Kaito', race: 'human', cls: 'warrior', gender: 'm', hs: 4, hair: '#2a2a3a', eyes: '#ff9a3a', skin: '#f6cfae', outfit: '#c03a3a', h: 1.02, b: 1.1 },
+  { name: 'Sakura', race: 'human', cls: 'mage', gender: 'f', hs: 1, hair: '#ff7ab8', eyes: '#b070ff', skin: '#ffd9c0', outfit: '#7a3ae0', h: 1, b: .95 },
+  { name: 'Ren', race: 'elf', cls: 'archer', gender: 'm', hs: 2, hair: '#e8f0e0', eyes: '#5affc8', skin: '#fde0c8', outfit: '#2f8a4a', h: 1.08, b: .9 },
+  { name: 'Yuki', race: 'dark_elf', cls: 'assassin', gender: 'f', hs: 2, hair: '#a8c8ff', eyes: '#ff4a6a', skin: '#c8b0e0', outfit: '#2a2a40', h: .98, b: .9 },
+  { name: 'Aria', race: 'human', cls: 'paladin', gender: 'f', hs: 3, hair: '#ffe08a', eyes: '#5ad0ff', skin: '#ffe3cf', outfit: '#e8e8f8', h: 1.04, b: 1.05 },
+  { name: 'Dante', race: 'demon', cls: 'warrior', gender: 'm', hs: 4, hair: '#ff4a6a', eyes: '#ffd86a', skin: '#e8a0a0', outfit: '#3a1a4a', h: 1.1, b: 1.15 },
+  { name: 'Fenn', race: 'beastkin', cls: 'druid', gender: 'f', hs: 5, hair: '#c88a4a', eyes: '#b8ff6a', skin: '#f4d0b0', outfit: '#5a9a3a', h: .95, b: 1 },
+  { name: 'Gorim', race: 'dwarf', cls: 'engineer', gender: 'm', hs: 0, hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#c89a3a', h: .88, b: 1.25 },
+];
 const $ = id => document.getElementById(id);
 UI.sel = (id, label, items, key) => `<label>${label}<select id="${id}">${items.map(i => `<option value="${i.id}" ${i.locked ? 'disabled' : ''}>${i.name}${i.locked ? ' [LOCKED: ' + i.locked + ']' : ''}</option>`).join('')}</select></label>`;
 UI.buildCreator = () => {
-  const hs = ['Short', 'Twin tails', 'Ponytail', 'Long'].map((n, i) => ({ id: i, name: n }));
-  $('creator').innerHTML = `<h2>CREATE YOUR HERO</h2>
+  const hs = ['Short', 'Twin tails', 'Ponytail', 'Long', 'Spiky', 'Bob'].map((n, i) => ({ id: i, name: n }));
+  $('creator').innerHTML = `<h2>CHOOSE YOUR HERO</h2><div id="presets">${PRESETS.map((p, i) => `<button data-i="${i}">${p.name}<small>${CLASSES.find(c => c.id === p.cls).name}</small></button>`).join('')}</div>
   <label>Name<input id="cName" value="${HERO.name}" maxlength="16"></label>
   ${UI.sel('cRace', 'Race', RACES)}${UI.sel('cCls', 'Class', CLASSES)}
   <label>Body<select id="cGender"><option value="f">Feminine</option><option value="m">Masculine</option></select></label>
@@ -20,10 +30,12 @@ UI.buildCreator = () => {
     $('cInfo').textContent = Object.entries(s).map(([k, v]) => k + ' ' + v).join('  ') + '\nRace passive: ' + r.passive + '\nWeakness: ' + r.weak + '\nStarting skill: ' + c.skill + ' - ' + c.desc;
     HERO.rebuild();
   };
-  $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd)); upd();
+  $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd));
+  $('presets').querySelectorAll('button').forEach(b => b.onclick = () => { const p = PRESETS[+b.dataset.i]; const set = (id, v) => { $(id).value = v; }; set('cName', p.name); set('cRace', p.race); set('cCls', p.cls); set('cGender', p.gender); set('cHs', p.hs); set('cHair', p.hair); set('cEyes', p.eyes); set('cSkin', p.skin); set('cOut', p.outfit); set('cH', p.h); set('cB', p.b); upd(); });
+  $('presets').querySelector('button').click();
   $('enter').onclick = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; PL.reset(); $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; };
 };
 UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); };
 G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `Floor ${d.floor} / Room ${d.idx}  -  ${d.title || B.n}`; $('rinfo').textContent = `${d.types.join(' + ')}  |  Danger ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  BOSS' : ''); };
-UI.hud = () => { $('hpf').style.width = PL.hp + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / 120) % 1; $('clock').textContent = 'Day ' + (1 + Math.floor(G.t / 120)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
+UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = 'Day ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });

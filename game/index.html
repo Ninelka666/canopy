@@ -25,6 +25,7 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 #dlg{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);width:min(680px,92vw);z-index:6;background:#0a0820f0;border:1px solid #8ad8ff;padding:16px 20px}
 #dlg b{color:#8ad8ff;font-size:17px}#dlg p{white-space:pre-line;margin:8px 0 12px}#dlg button{margin:0 8px 0 0}
 #toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);z-index:7;background:#1a1040e0;border:1px solid #ffd86a;color:#ffe9a0;padding:8px 18px;font-size:16px;opacity:0;transition:opacity .3s}
+#presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px}#presets button{margin:0;padding:6px 2px;font-size:12px;letter-spacing:0}#presets small{display:block;color:#b8d0f0;font-size:10px}
 </style></head><body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="badge" hidden>0 FPS</div>
@@ -32,8 +33,8 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 <div id="hud" hidden><div id="rname"></div><div id="rinfo"></div><div class="bar"><i id="hpf" style="background:#ff4a6a"></i></div><div class="bar"><i id="stf" style="background:#5ad0ff"></i></div></div>
 <div id="clock" hidden></div>
 <div id="inv" hidden></div><div id="quest" hidden></div><div id="prompt" hidden></div><div id="dlg" hidden></div><div id="toast"></div>
-<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | H salve | Drag mouse or Q/E orbit camera | [ ] change room | - = change floor | Esc menu</div>
-<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 2: village, gathering, quests, trading</div>
+<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | H salve | Drag mouse or Q/E orbit camera | Esc menu</div>
+<div id="panel"><h1>TOWER OF INFINITE WORLDS</h1><div>Stage 3: big world, combat, 16 quests, hidden secrets</div>
 <label>Resolution <select id="res"><option>1280x720</option><option selected>1920x1080</option><option>2560x1440</option><option>3840x2160</option></select></label>
 <label>Density <select id="dens"><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>
 <label><input type="radio" name="mode" value="PLAY" checked> PLAY (external screen recording)</label>
@@ -59,6 +60,7 @@ addEventListener('keyup', e => { G.keys[e.code] = false; });
 addEventListener('mousemove', e => { if (G.drag && G.state !== 'menu') G.camYaw -= e.movementX * .005, G.camPitch = Math.max(.1, Math.min(1.2, G.camPitch + e.movementY * .004)); });
 addEventListener('mousedown', e => { if (e.target.id === 'c' || e.target.tagName === 'CANVAS') G.drag = 1; });
 addEventListener('mouseup', () => { G.drag = 0; });
+G.DAY = 60; G.isNight = () => Math.sin(((G.t / G.DAY) % 1) * Math.PI * 2) < -.15;
 G.camYaw = 0; G.camPitch = .45; G.camDist = 7;
 G.update = () => { for (const m of G.modules) m.update && m.update(DT); G.t += DT; G.frame++; };
 // STAGE 1 / data: races, classes, 20 world themes, tower generator (100 floors x 100 rooms = 10,000)
@@ -122,6 +124,10 @@ TOWER.room = (floor, idx) => {
   if (floor === 1 && idx === 1) return { floor, idx, seed: h, biome: 0, types: ['NPC Settlement', 'Trade Town'], danger: 1, boss: false, secret: false, village: true, title: 'Elven Village of Lyrenvale' };
   return { floor, idx, seed: h, biome, types: [...new Set(types)], danger: Math.min(10, 1 + Math.floor(floor / 11 + r() * 2 + (boss ? 3 : 0))), boss, secret };
 };
+
+const ELEM = { warrior: 'none', mage: 'fire', archer: 'air', assassin: 'dark', paladin: 'light', necromancer: 'dark', summoner: 'spirit', alchemist: 'poison', engineer: 'lightning', druid: 'nature' };
+const RANGED = { mage: 1, archer: 1, necromancer: 1, summoner: 1, alchemist: 1, engineer: 1, druid: 1 };
+const MAIN = { warrior: 'STR', paladin: 'STR', assassin: 'DEX', archer: 'DEX' };
 // STAGE 1 / render: three.js toon (cel) shading, outlines, sky, lights, fog
 const R = { scene: null, camera: null, renderer: null, sun: null, hemi: null };
 R.toonGrad = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 130, 200, 255]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
@@ -153,10 +159,12 @@ G.use('render', {
   render() { R.sky.position.copy(R.camera.position); R.clouds.position.x = R.camera.position.x; R.clouds.position.z = R.camera.position.z; R.renderer.render(R.scene, R.camera); }
 });
 // STAGE 1 / room: procedural world per room (analytic terrain, instanced props, particles, day/night)
-const ROOM = { cur: null, group: null, size: 110, parts: null, kind: '' };
+const ROOM = { cur: null, group: null, size: 110, pois: [], parts: null, kind: '' };
 const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 ROOM.edges = [10, 26, 42]; ROOM.colliders = [];
+ROOM.poiMask = (x, z) => { let m = 0; for (const q of ROOM.pois) m = Math.max(m, 1 - sm(q.r, q.r + 14, Math.hypot(x - q.x, z - q.z))); return m; };
 ROOM.height = (x, z) => {
+  if (x > 400) return -60;
   const p = ROOM.cur.seed, a = 1 + (p % 7) * .15, f = .045 + (p % 5) * .006;
   const flat = Math.min(1, Math.max(0, (Math.hypot(x, z) - 6) / 14));
   const n = flat * a * 2.2 * (Math.sin(x * f + p) * Math.cos(z * f * 1.3 + p * .7) + .5 * Math.sin((x + z) * f * 2.1 + p * .3));
@@ -164,23 +172,23 @@ ROOM.height = (x, z) => {
   const d = -z; let cliff = 0, ramp = 0;
   for (const e of ROOM.edges) { cliff += sm(e - 1, e + 1, d) * 3; ramp += Math.min(1, Math.max(0, (d - e + 4) / 8)) * 3; }
   const w = 1 - sm(3, 5, Math.abs(x)), terr = cliff * (1 - w) + ramp * w;
-  return terr + n * (.12 + .88 * sm(34, 60, Math.abs(x)));
+  return terr + n * (.12 + .88 * sm(34, 60, Math.abs(x))) * (1 - ROOM.poiMask(x, z));
 };
 ROOM.load = (floor, idx) => {
   if (ROOM.group) { R.scene.remove(ROOM.group); ROOM.group.traverse(o => { o.geometry && o.geometry.dispose(); }); }
-  ROOM.colliders = []; const def = ROOM.cur = TOWER.room(floor, idx); ROOM.village = !!def.village; const B = BIOMES[def.biome], rnd = G.rngFrom(def.seed), g = ROOM.group = new THREE.Group();
-  const S = ROOM.size, seg = 90, geo = new THREE.PlaneGeometry(S * 2, S * 2, seg, seg); geo.rotateX(-Math.PI / 2);
+  ROOM.colliders = []; const def = ROOM.cur = TOWER.room(floor, idx); ROOM.village = !!def.village; ROOM.size = def.village ? 230 : 150; VIL.layout(def); const B = BIOMES[def.biome], rnd = G.rngFrom(def.seed), g = ROOM.group = new THREE.Group();
+  const S = ROOM.size, seg = Math.round(S * .65), geo = new THREE.PlaneGeometry(S * 2, S * 2, seg, seg); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c1 = new THREE.Color(B.g1), c2 = new THREE.Color(B.g2), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = ROOM.height(x, z); pos.setY(i, h); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (h + 2) / 4 + Math.sin(x * .3 + z * .2) * .25 + Math.sin(x * 1.1) * Math.cos(z * 1.3) * .12))); if (Math.abs(ROOM.height(x, z + 1) - h) > 1.1) c.set(0x9a7a52).lerp(c2, .15); col.set([c.r, c.g, c.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
   const ter = new THREE.Mesh(geo, R.toon(0xffffff, { vertexColors: true })); ter.receiveShadow = true; g.add(ter);
   // props
-  const N = 170 + Math.floor(rnd() * 120), shapes = { tree: new THREE.ConeGeometry(1.5, 5, 7), rock: new THREE.DodecahedronGeometry(1.4), crystal: new THREE.OctahedronGeometry(1.2), cactus: new THREE.CapsuleGeometry(.5, 3, 4, 8), spike: new THREE.ConeGeometry(.8, 4, 5), mushroom: new THREE.SphereGeometry(1.4, 10, 6, 0, 6.3, 0, 1.7) };
+  const N = Math.floor((170 + rnd() * 120) * (S / 110) * (S / 110) * .55), shapes = { tree: new THREE.ConeGeometry(1.5, 5, 7), rock: new THREE.DodecahedronGeometry(1.4), crystal: new THREE.OctahedronGeometry(1.2), cactus: new THREE.CapsuleGeometry(.5, 3, 4, 8), spike: new THREE.ConeGeometry(.8, 4, 5), mushroom: new THREE.SphereGeometry(1.4, 10, 6, 0, 6.3, 0, 1.7) };
   const prop = new THREE.InstancedMesh(shapes[B.prop], R.toon(B.pc, { emissive: B.prop === 'crystal' ? B.pc : 0, emissiveIntensity: .35 }), N); prop.castShadow = true;
   const trunk = B.prop === 'tree' ? new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .4, 2, 6), R.toon(0x7a5238), N) : null;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(); let k = 0;
   for (let i = 0; i < N; i++) {
-    const x = (rnd() - .5) * S * 1.9, z = (rnd() - .5) * S * 1.9; if (Math.hypot(x, z) < 9) continue; if (ROOM.village && Math.abs(x) < 34 && z > -78 && z < 24) continue;
+    const x = (rnd() - .5) * S * 1.9, z = (rnd() - .5) * S * 1.9; if (Math.hypot(x, z) < 9) continue; if (ROOM.village && Math.abs(x) < 34 && z > -78 && z < 24) continue; if (ROOM.pois.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 4)) continue;
     const s = .6 + rnd() * 1.4, y = ROOM.height(x, z); e.set(B.prop === 'crystal' ? (rnd() - .5) * .5 : 0, rnd() * 6.28, B.prop === 'crystal' ? (rnd() - .5) * .5 : 0); q.setFromEuler(e);
     const lift = B.prop === 'tree' ? 3.5 * s : B.prop === 'cactus' ? 2 * s : B.prop === 'rock' ? .6 * s : 2 * s;
     sc.set(s, s * (B.prop === 'crystal' ? 1.8 : 1), s); p.set(x, y + lift, z); m.compose(p, q, sc); prop.setMatrixAt(k, m);
@@ -193,17 +201,17 @@ ROOM.load = (floor, idx) => {
   const PN = 500, pp = new Float32Array(PN * 3), seeds = new Float32Array(PN * 3); for (let i = 0; i < PN; i++) { seeds[i * 3] = rnd(); seeds[i * 3 + 1] = rnd(); seeds[i * 3 + 2] = rnd(); }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
   ROOM.seeds = seeds; ROOM.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: B.pcol, size: B.part === 'snow' ? .25 : .18, transparent: true, opacity: .85, depthWrite: false })); ROOM.parts.frustumCulled = false; g.add(ROOM.parts);
-  VIL.build(def, g, rnd);
+  VIL.build(def, g, rnd); EN.spawn(def, g);
   R.scene.add(g); ROOM.kind = B.part; ROOM.B = B;
   R.scene.fog = new THREE.Fog(B.sky, 60, 190);
   ROOM.ring = ring; ROOM.apply();
   G.onRoom && G.onRoom(def);
 };
 ROOM.apply = () => { // day / night cycle from game time (120 s per day)
-  const d = (G.t / 120) % 1, sun = Math.sin(d * Math.PI * 2), day = Math.max(0, Math.min(1, sun * 1.6 + .5)), B = ROOM.B;
-  R.sun.intensity = .1 + day * .55; R.hemi.intensity = .2 + day * .32;
+  const d = (G.t / G.DAY) % 1, sun = Math.sin(d * Math.PI * 2), day = Math.max(0, Math.min(1, sun * 1.6 + .5)), B = ROOM.B;
+  R.sun.intensity = .2 + day * .5; R.hemi.intensity = .38 + day * .28;
   R.sun.position.set(Math.cos(d * Math.PI * 2) * 50, 20 + sun * 40, 25);
-  const hor = new THREE.Color(B.sky).multiplyScalar(.22 + .78 * day), top = new THREE.Color(B.sky).lerp(new THREE.Color(0x2a6ee0), .55).multiplyScalar(.15 + .85 * day); R.skyU.bot.value.copy(hor); R.skyU.top.value.copy(top); R.scene.fog.color.copy(hor); R.cloudMat.color.setScalar(.3 + .7 * day);
+  const hor = new THREE.Color(B.sky).multiplyScalar(.3 + .7 * day), top = new THREE.Color(B.sky).lerp(new THREE.Color(0x2a6ee0), .55).multiplyScalar(.15 + .85 * day); R.skyU.bot.value.copy(hor); R.skyU.top.value.copy(top); R.scene.fog.color.copy(hor); R.cloudMat.color.setScalar(.3 + .7 * day);
 };
 G.use('room', {
   update() {
@@ -222,7 +230,9 @@ G.use('room', {
   }
 });
 // STAGE 2 / village: terraced elven village (A-frame houses, stairs, big leafy trees, banners, market), gatherables, NPCs
-const VIL = { npcs: [], gath: [] };
+const VIL = { npcs: [], gath: [], act: [], anim: [], beacons: {} };
+const POI = { camp: { x: 110, z: 10, r: 17 }, ruins: { x: -115, z: 15, r: 19 }, tower: { x: 70, z: -100, r: 10 }, tree: { x: -60, z: -110, r: 12 }, cave: { x: 150, z: -120, r: 12 }, arena: { x: 0, z: -175, r: 21 }, pond: { x: 40, z: 75, r: 15 } };
+VIL.layout = def => { ROOM.pois = def.village ? Object.values(POI) : []; };
 const GK = { herb: { n: 'Moonherb', c: 0xb070ff, xp: 6, price: 3 }, mushroom: { n: 'Sunshroom', c: 0xff8a3a, xp: 8, price: 5 }, crystal: { n: 'Aether Crystal', c: 0x5ad0ff, xp: 14, price: 12 } };
 const T = (c, o) => R.toon(c, o), M = (geo, c, o = 0) => R.mesh(geo, c, o);
 function box(w, h, d, c, o = .02) { return M(new THREE.BoxGeometry(w, h, d), c, o); }
@@ -276,7 +286,7 @@ VIL.npc = (g, name, role, x, z, app) => {
   ROOM.colliders.push({ x, z, r: .7 }); return { name, role, x, z, y, a, mesh: m, tag, mark };
 };
 VIL.build = (def, g, rnd) => {
-  VIL.npcs = []; VIL.gath = []; const r = G.rngFrom(def.seed ^ 0x5bd1);
+  VIL.npcs = []; VIL.gath = []; VIL.act = []; VIL.anim = []; VIL.beacons = {}; const r = G.rngFrom(def.seed ^ 0x5bd1);
   if (def.village) {
     VIL.stairs(g);
     for (const [x, z, s, yaw, t] of [[-17, -2, 1.1, .35, 0], [18, -4, 1, -.4, 0], [-16, -19, 1.05, .2, 1], [17, -18, 1.1, -.3, 0], [-14, -35, 1.15, .3, 0], [15, -34, 1, -.25, 1], [-20, -52, 1.2, .4, 1], [0, -56, 1.5, 0, 1], [20, -51, 1.1, -.4, 0]]) g.add(VIL.house(x, z, s, yaw, t));
@@ -291,24 +301,80 @@ VIL.build = (def, g, rnd) => {
     const bu = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), T(0x2f8a46), 90); k = 0;
     for (let i = 0; i < 90; i++) { const x = (r() - .5) * 90, z = 16 - r() * 90; if (Math.abs(x) < 5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; const s = .6 + r() * .9; m.compose(new THREE.Vector3(x, ROOM.height(x, z) + s * .45, z), new THREE.Quaternion(), new THREE.Vector3(s * 1.2, s * .8, s * 1.2)); bu.setMatrixAt(k++, m); }
     bu.count = k; bu.castShadow = true; g.add(bu);
+    VIL.pois(g, r);
+    VIL.npcs.push(VIL.npc(g, 'Captain Rowan', 'guard', 8, 12, { race: 'human', cls: 'warrior', gender: 'm', hairStyle: 4, hair: '#3a3a4a', eyes: '#ff9a3a', skin: '#f0c8a8', outfit: '#4a6ac8', build: 1.15 }));
     VIL.npcs.push(VIL.npc(g, 'Elder Lyra', 'elder', -7, -3, { race: 'elf', hair: '#e8f0ff', eyes: '#7affc8', skin: '#ffe0c8', outfit: '#2fa88e', hairStyle: 3, gender: 'f' }));
     VIL.npcs.push(VIL.npc(g, 'Merchant Tobin', 'merchant', 9, -15.2, { race: 'dwarf', hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#d84a6a', hairStyle: 0, gender: 'm', height: .92, build: 1.2 }));
   }
   // gatherables: scattered by seed so every room has something to collect
-  const n = def.village ? 34 : 26, W = def.village ? [[-40, 40], [-65, 20]] : [[-ROOM.size * .8, ROOM.size * .8], [-ROOM.size * .8, ROOM.size * .8]];
+  const n = def.village ? 80 : 26, W = def.village ? [[-120, 120], [-170, 150]] : [[-ROOM.size * .8, ROOM.size * .8], [-ROOM.size * .8, ROOM.size * .8]];
   for (let i = 0; i < n; i++) {
     const x = W[0][0] + r() * (W[0][1] - W[0][0]), z = W[1][0] + r() * (W[1][1] - W[1][0]); if (Math.hypot(x, z) < 6 || Math.abs(x) < 4 && def.village) continue;
-    if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue;
+    if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2) || ROOM.pois.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 2)) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue;
     const q = r(), kind = q < .45 ? 'herb' : q < .8 ? 'mushroom' : 'crystal', e = VIL.gather(kind, x, z); g.add(e.mesh); VIL.gath.push(e);
   }
 };
+
+const glow = (c, geo) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c }));
+VIL.sparkle = (g, x, y, z, c, n = 5) => { for (let i = 0; i < n; i++) { const s = glow(c, new THREE.SphereGeometry(.07, 6, 6)); g.add(s); VIL.anim.push(t => s.position.set(x + Math.cos(t * 1.3 + i * 2) * .7, y + .6 + Math.sin(t * 2 + i) * .5 + i * .12, z + Math.sin(t * 1.1 + i * 2) * .7)); } };
+VIL.chest = (g, x, z, id) => {
+  const c = new THREE.Group(), y = ROOM.height(x, z); c.position.set(x, y, z); c.rotation.y = (x * 7 % 6);
+  const b = box(1.1, .6, .75, 0x8a5a2a), lid = M(new THREE.CylinderGeometry(.375, .375, 1.1, 10, 1, false, 0, Math.PI), 0x9a6a30, .02), lk = box(.16, .2, .08, 0xffd86a, .01); b.position.y = .3; lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; lid.position.y = .6; lk.position.set(0, .55, .4); c.add(b, lid, lk); g.add(c); VIL.sparkle(g, x, y, z, 0xffe080, 4);
+  VIL.act.push({ x, z, r: 2.3, id, label: () => PROG.chests && PROG.chests[id] ? null : 'Open hidden chest', fn: () => QUEST.openChest(id), mesh: c });
+};
+VIL.pois = (g, r) => {
+  const P = POI, flat = (x, z) => ROOM.height(x, z);
+  // goblin camp
+  { const c = P.camp, y = flat(c.x, c.z);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + .4, x = c.x + Math.cos(a) * 11, z = c.z + Math.sin(a) * 11, t = M(new THREE.ConeGeometry(2.3, 3.4, 6), [0xb86a3a, 0xa04a3a][i % 2], .03); t.position.set(x, flat(x, z) + 1.7, z); t.rotation.y = a; g.add(t); ROOM.colliders.push({ x, z, r: 2 }); }
+    const f = M(new THREE.ConeGeometry(.6, 1.4, 6), 0xff8a2a, 0); f.material = new THREE.MeshBasicMaterial({ color: 0xffa040 }); f.position.set(c.x, y + .9, c.z); g.add(f); for (let i = 0; i < 4; i++) { const l = M(new THREE.CylinderGeometry(.15, .15, 1.6, 6), 0x5a3a20, .01); l.position.set(c.x + Math.cos(i * 1.57) * .6, y + .2, c.z + Math.sin(i * 1.57) * .6); l.rotation.set(Math.sin(i * 1.57) * 1.2, 0, -Math.cos(i * 1.57) * 1.2); g.add(l); }
+    const pl = new THREE.PointLight(0xff8a3a, 1.6, 40); pl.position.set(c.x, y + 2, c.z); g.add(pl); VIL.anim.push(t => { f.scale.set(1 + Math.sin(t * 12) * .1, 1 + Math.sin(t * 9) * .2, 1); pl.intensity = 1.4 + Math.sin(t * 11) * .3; });
+    for (let i = 0; i < 4; i++) { const b = box(1.1, 1.1, 1.1, [0x8a5a2a, 0xa04a3a, 0x6a8a3a, 0x8a5a2a][i]); b.position.set(c.x + 4 + i * .3, y + .55 + i * 1.1, c.z - 3); b.rotation.y = i; g.add(b); }
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28, x = c.x + Math.cos(a) * 14.5, z = c.z + Math.sin(a) * 14.5; if (i % 5 === 0) continue; const p = M(new THREE.ConeGeometry(.2, 2.4, 5), 0x7a5238, .01); p.position.set(x, flat(x, z) + 1.2, z); g.add(p); } }
+  // ruins + secret slab
+  { const c = P.ruins, y = flat(c.x, c.z), fl = M(new THREE.CylinderGeometry(15, 15, .3, 24), 0x9a9a90, 0); fl.position.set(c.x, y + .05, c.z); fl.receiveShadow = true; g.add(fl);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, x = c.x + Math.cos(a) * 13, z = c.z + Math.sin(a) * 13, h = 2 + (i * 37 % 5), p = M(new THREE.CylinderGeometry(.7, .8, h, 8), 0xb8b8a8, .03); p.position.set(x, y + h / 2, z); p.rotation.z = (i % 3 - 1) * .08; g.add(p); ROOM.colliders.push({ x, z, r: .9 }); const cap = box(1.6, .4, 1.6, 0xc8c8b8, .02); cap.position.set(x, y + h + .1, z); if (i % 2) cap.visible = false; g.add(cap); }
+    const al = box(3, 1.2, 1.6, 0xa8a898); al.position.set(c.x, y + .6, c.z); g.add(al); ROOM.colliders.push({ x: c.x, z: c.z, r: 1.8 });
+    const sx = c.x - 9, sz = c.z + 8, slab = box(3.2, 4, .6, 0x6a6a80); slab.position.set(sx, flat(sx, sz) + 2, sz); slab.rotation.y = .6; g.add(slab); const rn = glow(0xb070ff, new THREE.PlaneGeometry(1.6, 2.6)); rn.position.set(0, 0, .32); slab.add(rn); VIL.anim.push(t => rn.material.color.setRGB(.5 + Math.sin(t * 2) * .2, .25, .9)); ROOM.colliders.push({ x: sx, z: sz, r: 1.6 });
+    VIL.act.push({ x: sx, z: sz, r: 3.5, label: () => INV.key ? 'Insert the Old Key into the slab' : 'Examine the glowing slab', fn: () => QUEST.slab() }); }
+  // watchtower (reach goal)
+  { const c = P.tower, y = flat(c.x, c.z), tw = M(new THREE.CylinderGeometry(2.6, 3.2, 14, 10), 0xb0aca0, .03); tw.position.set(c.x, y + 7, c.z); g.add(tw); const rf = M(new THREE.ConeGeometry(4, 4, 10), 0xc03a3a, .03); rf.position.set(c.x, y + 16, c.z); g.add(rf); const bal = M(new THREE.CylinderGeometry(3.6, 3.6, .5, 10), 0x7a5238, .02); bal.position.set(c.x, y + 14, c.z); g.add(bal); ROOM.colliders.push({ x: c.x, z: c.z, r: 3.3 }); VIL.banner && g.add(VIL.banner(c.x + 5, c.z + 4, 0xc03a3a)); }
+  // old tree with hollow (secret key)
+  { const c = P.tree, tr = VIL.tree(c.x, c.z, 4.2, r); g.add(tr); const y = flat(c.x, c.z), h = glow(0x8affd8, new THREE.CircleGeometry(.9, 16)); h.scale.y = 1.6; h.position.set(c.x, y + 2.2, c.z + 3.9); g.add(h); VIL.anim.push(t => h.material.color.setRGB(.4 + Math.sin(t * 2) * .15, 1, .8)); VIL.sparkle(g, c.x, y + 1, c.z + 4.6, 0x8affd8, 6);
+    VIL.act.push({ x: c.x, z: c.z + 4.6, r: 3.2, label: () => INV.key ? null : 'Examine the glowing hollow', fn: () => QUEST.hollow() }); }
+  // cave (reach goal)
+  { const c = P.cave, y = flat(c.x, c.z); for (let i = 0; i < 11; i++) { const a = -2.6 + i * .52, x = c.x + Math.sin(a) * 7, z = c.z - Math.cos(a) * 7, s = 3 + (i * 13 % 3), m = M(new THREE.DodecahedronGeometry(s, 0), [0x6a6a78, 0x5a5a68, 0x7a7a88][i % 3], .03); m.position.set(x, y + s * .8, z); m.rotation.set(i, i * 2, 0); g.add(m); ROOM.colliders.push({ x, z, r: s * .85 }); }
+    const top = M(new THREE.DodecahedronGeometry(6, 0), 0x5a5a68, .03); top.position.set(c.x, y + 7.5, c.z - 3); top.scale.set(1.3, .8, 1); g.add(top); const dk = glow(0x050510, new THREE.CircleGeometry(3, 16)); dk.position.set(c.x, y + 2.5, c.z - 2); g.add(dk);
+    for (let i = 0; i < 6; i++) { const cr = M(new THREE.OctahedronGeometry(.6), 0x5ad0ff, .02); cr.scale.y = 2; cr.material.emissive = new THREE.Color(0x3a90ff); cr.position.set(c.x + (i - 2.5) * 1.4, y + .8, c.z + 4 + (i % 2) * 1.5); g.add(cr); } const pl = new THREE.PointLight(0x5ad0ff, 1.2, 25); pl.position.set(c.x, y + 3, c.z + 3); g.add(pl); }
+  // boss arena
+  { const c = P.arena, y = flat(c.x, c.z), fl = M(new THREE.CylinderGeometry(17, 17, .4, 28), 0x8a9a7a, 0); fl.position.set(c.x, y + .05, c.z); fl.receiveShadow = true; g.add(fl); const rn = glow(0x6aff9a, new THREE.TorusGeometry(12, .12, 6, 40)); rn.rotation.x = Math.PI / 2; rn.position.set(c.x, y + .4, c.z); g.add(rn); VIL.anim.push(t => rn.material.color.setRGB(.2, .6 + Math.sin(t * 2) * .3, .4));
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, x = c.x + Math.cos(a) * 17, z = c.z + Math.sin(a) * 17, s = box(1.6, 6 + i % 3, 1.6, 0x8a8a98, .03); s.position.set(x, flat(x, z) + 3.2, z); g.add(s); const mo = box(1.7, .4, 1.7, 0x4fb256, .01); mo.position.set(x, flat(x, z) + 6.3 + i % 3, z); g.add(mo); ROOM.colliders.push({ x, z, r: 1.2 }); } }
+  // pond + hidden chest
+  { const c = P.pond, y = flat(c.x, c.z), w = new THREE.Mesh(new THREE.CircleGeometry(9, 28), new THREE.MeshToonMaterial({ color: 0x4ab0e8, transparent: true, opacity: .8, gradientMap: R.toonGrad })); w.rotation.x = -Math.PI / 2; w.position.set(c.x, y + .12, c.z); g.add(w); VIL.anim.push(t => w.material.opacity = .72 + Math.sin(t * 1.5) * .06);
+    for (let i = 0; i < 7; i++) { const lp = M(new THREE.CylinderGeometry(.6, .6, .05, 10), 0x4fc060, 0); lp.position.set(c.x + Math.cos(i * 2.3) * 5, y + .16, c.z + Math.sin(i * 2.3) * 5); g.add(lp); } }
+  VIL.chest(g, 84, -116, 'tower'); VIL.chest(g, 49, 84, 'pond'); VIL.chest(g, -133, 33, 'ruins');
+  // Mira's locket (visible only during the hidden quest)
+  { const x = 34, z = 64, y = flat(x, z), l = glow(0xffe0f8, new THREE.OctahedronGeometry(.35)); l.position.set(x, y + .9, z); g.add(l); VIL.anim.push(t => { l.visible = !!(PROG.q.mira && PROG.q.mira.s === 'active' && !INV.locket); l.rotation.y = t * 2; });
+    VIL.act.push({ x, z, r: 2.4, label: () => PROG.q.mira && PROG.q.mira.s === 'active' && !INV.locket ? "Pick up Mira's Locket" : null, fn: () => { INV.locket = 1; toast("You found Mira's Locket. Return it at night."); } }); }
+  // Mira the ghost (night only)
+  { const n = VIL.npc(g, 'Mira', 'ghost', -106, 4, { race: 'human', hair: '#cfe8ff', eyes: '#9ad8ff', skin: '#e8f4ff', outfit: '#9ac0ff', hairStyle: 3, height: .8 }); n.mesh.traverse(o => { if (o.isMesh && o.material.isMeshToonMaterial) { o.material.transparent = true; o.material.opacity = .55; } }); VIL.npcs.push(n); n.night = 1; }
+  // secret room (far away from the map, reachable only through the slab)
+  { const sx = 500, y = -60, fl = box(34, 1, 34, 0x2a2040, 0); fl.position.set(sx, y - .5, 0); g.add(fl); for (const [x, z] of [[-10, -10], [10, -10], [-10, 10], [10, 10]]) { const p = M(new THREE.CylinderGeometry(.8, .9, 9, 8), 0x4a3a70, .03); p.position.set(sx + x, y + 4.5, z); g.add(p); const o = glow(0xb070ff, new THREE.SphereGeometry(.45, 10, 8)); o.position.set(sx + x, y + 9.4, z); g.add(o); }
+    const pl = new THREE.PointLight(0xb070ff, 2.2, 60); pl.position.set(sx, y + 7, 0); g.add(pl); const ring = glow(0x8a5aff, new THREE.TorusGeometry(4, .1, 6, 40)); ring.rotation.x = Math.PI / 2; ring.position.set(sx, y + .1, 0); g.add(ring); VIL.chest(g, sx, -3, 'secret');
+    VIL.act.pop(); const c = g.children[g.children.length - 1];
+    VIL.act.push({ x: sx, z: -3, r: 2.4, label: () => INV.blade ? null : 'Open the ancient chest', fn: () => QUEST.secretChest() }); VIL.act.push({ x: sx, z: 11, r: 2.6, label: () => 'Leave the secret room', fn: () => { PL.x = -122; PL.z = 22; PL.secret = 0; toast('You return to the ruins.'); } }); const ex = glow(0xffffff, new THREE.TorusGeometry(1.4, .08, 6, 24)); ex.position.set(sx, y + 1.6, 11); g.add(ex); }
+  // quest beacons
+  for (const k of ['tower', 'cave']) { const b = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 70, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe080, transparent: true, opacity: .35, side: THREE.DoubleSide, depthWrite: false })); b.position.set(P[k].x, flat(P[k].x, P[k].z) + 35, P[k].z); b.visible = false; g.add(b); VIL.beacons[k] = b; }
+  // quest ring portal for non-village rooms handled by interact
+};
+G.use('village', { update() { for (const f of VIL.anim) f(G.t); for (const n of VIL.npcs) if (n.night) { n.mesh.visible = n.tag.visible = G.isNight(); } } });
 // STAGE 1 / character: anime-style hero built from primitives (race features, hair, eyes, outfit, build, height)
 const HERO = { name: 'Hero', race: 'human', cls: 'warrior', gender: 'f', hairStyle: 0, hair: '#ff7ab8', eyes: '#5ad0ff', skin: '#ffd9c0', outfit: '#3a6fe0', height: 1, build: 1, acc: 1, group: null, parts: {} };
 HERO.build3d = (A = HERO) => {
   const race = RACES.find(r => r.id === A.race), skin = new THREE.Color(A.skin), g = new THREE.Group(), P = A.parts = {};
   const bw = .34 * A.build * (A.gender === 'm' ? 1.12 : 1), box = (geo, col, o = .02) => R.mesh(geo, col, o);
   const body = box(new THREE.CapsuleGeometry(bw, .55, 6, 12), A.outfit); body.position.y = 1.0; g.add(body); P.body = body;
-  const skirt = box(new THREE.CylinderGeometry(bw * .9, bw * 1.5, .4, 12), new THREE.Color(A.outfit).multiplyScalar(.75)); skirt.position.y = .66; g.add(skirt);
+  const male = A.gender === 'm', skirt = box(new THREE.CylinderGeometry(bw * .9, bw * (male ? 1.08 : 1.5), male ? .3 : .4, 12), new THREE.Color(A.outfit).multiplyScalar(.75)); skirt.position.y = male ? .7 : .66; g.add(skirt);
   for (const s of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(s * .15 * A.build, .55, 0); const l = box(new THREE.CapsuleGeometry(.1, .45, 4, 8), skin); l.position.y = -.28; const boot = box(new THREE.SphereGeometry(.14, 10, 8), 0x3a2a40); boot.position.set(0, -.58, .04); boot.scale.set(1, .7, 1.3); leg.add(l, boot); g.add(leg); P[s < 0 ? 'legL' : 'legR'] = leg;
     const arm = new THREE.Group(); arm.position.set(s * (bw + .12), 1.3, 0); const a = box(new THREE.CapsuleGeometry(.085, .45, 4, 8), skin); a.position.y = -.28; const glove = box(new THREE.SphereGeometry(.11, 8, 8), new THREE.Color(A.outfit).multiplyScalar(.6)); glove.position.y = -.58; arm.add(a, glove); g.add(arm); P[s < 0 ? 'armL' : 'armR'] = arm;
@@ -329,9 +395,12 @@ HERO.build3d = (A = HERO) => {
   if (A.hairStyle === 1) for (const s of [-1, 1]) { const t = box(new THREE.CapsuleGeometry(.1, .75, 4, 8), hc); t.position.set(s * .38, -.2, -.05); t.rotation.z = s * .12; head.add(t); } // twin tails
   if (A.hairStyle === 2) { const b = box(new THREE.CapsuleGeometry(.16, .55, 4, 8), hc); b.position.set(0, -.2, -.36); b.rotation.x = .25; head.add(b); } // ponytail
   if (A.hairStyle === 3) { const b = box(new THREE.SphereGeometry(.4, 14, 10, 0, 6.3, 1.5, 1.4), hc); b.position.set(0, -.12, -.06); head.add(b); } // long
+  if (A.hairStyle === 4) for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, c = box(new THREE.ConeGeometry(.11, .38, 5), hc); c.position.set(Math.sin(a) * .26, .33 + (i % 2) * .05, Math.cos(a) * .26 - .04); c.rotation.set(Math.cos(a) * .7, 0, -Math.sin(a) * .7); head.add(c); } // spiky
+  if (A.hairStyle === 5) { const b = box(new THREE.SphereGeometry(.42, 14, 10, 0, 6.3, 1.1, 1.0), hc); b.position.set(0, -.08, -.02); head.add(b); } // bob
+  HERO.gear(A, g, P, head, bw);
   if (A.acc) { const ribbon = box(new THREE.TorusGeometry(.1, .035, 6, 12), 0xff4a6a); ribbon.position.set(.22, .3, .12); ribbon.rotation.y = 1; head.add(ribbon); }
   if (race.tail) { const tail = box(new THREE.ConeGeometry(.13, .8, 8), race.horns ? new THREE.Color(A.skin).multiplyScalar(.8) : hc); tail.position.set(0, .55, -.4); tail.rotation.x = -1.1; g.add(tail); P.tail = tail; }
-  g.scale.setScalar(A.height); g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(A.height * (A.gender === 'm' ? 1.05 : 1)); g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 };
 HERO.rebuild = () => {
@@ -340,8 +409,29 @@ HERO.rebuild = () => {
   HERO.group = HERO.build3d(); HERO.group.position.copy(pos); HERO.group.rotation.y = rot; R.scene.add(HERO.group);
 };
 HERO.stats = () => { const r = RACES.find(x => x.id === HERO.race), c = CLASSES.find(x => x.id === HERO.cls), s = { STR: 5, DEX: 5, INT: 5, VIT: 5, LCK: 5 }; for (const o of [r.st, c.st]) for (const k in o) s[k] += o[k]; return s; };
+
+// Class gear: each class gets a distinct silhouette (weapon in right hand = P.weapon, so it swings with the arm)
+HERO.gear = (A, g, P, head, bw) => {
+  const mk = (geo, c, o = .012) => R.mesh(geo, c, o), hand = m => { m.position.set(0, -.58, .1); P.armR.add(m); P.weapon = m; };
+  const pads = c => { for (const s of [-1, 1]) { const p = mk(new THREE.SphereGeometry(.17, 10, 8), c); p.position.set(s * (bw + .1), 1.42, 0); p.scale.y = .7; g.add(p); } };
+  const cape = c => { const p = new THREE.Mesh(new THREE.PlaneGeometry(.8, 1.2), new THREE.MeshToonMaterial({ color: c, side: THREE.DoubleSide, gradientMap: R.toonGrad })); p.position.set(0, 1.0, -bw - .08); p.rotation.x = .12; g.add(p); };
+  const staff = (c, orb) => { const w = new THREE.Group(), s = mk(new THREE.CylinderGeometry(.04, .05, 1.7, 6), 0x7a5238); s.position.y = .25; const o = mk(new THREE.SphereGeometry(.14, 10, 8), orb); o.material.emissive = new THREE.Color(orb).multiplyScalar(.7); o.position.y = 1.15; w.add(s, o); w.rotation.x = .25; hand(w); };
+  const goggles = () => { const t = mk(new THREE.TorusGeometry(.2, .03, 6, 14), 0xc8a050); t.position.set(0, .2, .27); t.rotation.x = .3; head.add(t); };
+  switch (A.cls) {
+    case 'warrior': { pads(0xc0c8d8); const w = new THREE.Group(), b = mk(new THREE.BoxGeometry(.08, 1.0, .03), 0xdde4f0), gd = mk(new THREE.BoxGeometry(.34, .07, .07), 0xffd86a); b.position.y = .55; gd.position.y = .05; w.add(b, gd); w.rotation.x = 1.4; hand(w); const bp = mk(new THREE.BoxGeometry(bw * 2.1, .35, bw * 1.5), 0xaab4c8); bp.position.y = 1.15; g.add(bp); break; }
+    case 'paladin': { pads(0xffd86a); cape(0xc03a3a); const w = new THREE.Group(), b = mk(new THREE.BoxGeometry(.08, .85, .03), 0xf4f4ff), gd = mk(new THREE.BoxGeometry(.3, .07, .07), 0xffd86a); b.position.y = .5; w.add(b, gd); w.rotation.x = 1.4; hand(w); const sh = mk(new THREE.CylinderGeometry(.36, .36, .06, 14), 0xf0f0ff); sh.rotation.z = Math.PI / 2; sh.rotation.y = 0; sh.position.set(-.1, -.3, .1); const em = mk(new THREE.CylinderGeometry(.14, .14, .08, 10), 0xffd86a); em.rotation.z = Math.PI / 2; em.position.set(-.13, -.3, .1); P.armL.add(sh, em); break; }
+    case 'mage': { const hat = mk(new THREE.ConeGeometry(.3, .75, 12), new THREE.Color(A.outfit).multiplyScalar(.8)), br = mk(new THREE.CylinderGeometry(.5, .5, .04, 16), new THREE.Color(A.outfit).multiplyScalar(.7)); hat.position.y = .72; br.position.y = .36; hat.rotation.z = .12; head.add(hat, br); staff(0, 0x7ad8ff); break; }
+    case 'archer': { const hood = mk(new THREE.SphereGeometry(.4, 14, 10, 0, 6.3, 0, 1.4), 0x2f7a46); hood.position.set(0, .03, -.04); head.add(hood); const bow = mk(new THREE.TorusGeometry(.5, .03, 6, 16, 3.1), 0x8a5a2a); bow.rotation.set(0, 0, -1.55); bow.position.set(.1, -.4, .2); P.armL.add(bow); const q = mk(new THREE.CylinderGeometry(.1, .09, .6, 8), 0x6a3a1e); q.position.set(.15, 1.2, -bw - .12); q.rotation.z = .3; g.add(q); break; }
+    case 'assassin': { const m = mk(new THREE.BoxGeometry(.5, .2, .1), 0x2a2a40, .01); m.position.set(0, -.15, .26); head.add(m); const d = new THREE.Group(), b = mk(new THREE.BoxGeometry(.05, .5, .02), 0xdde4f0); b.position.y = .3; d.add(b); d.rotation.x = 1.4; hand(d); const d2 = d.clone(); d2.position.set(0, -.58, .1); P.armL.add(d2); const sc = mk(new THREE.BoxGeometry(.9, .12, .6), 0x2a2a40, .01); sc.position.y = 1.52; sc.scale.set(1, 1, .9); g.add(sc); break; }
+    case 'necromancer': { const c = mk(new THREE.ConeGeometry(.4, .5, 10, 1, true), 0x2a1a3a); c.position.set(0, .26, -.05); c.material.side = THREE.DoubleSide; head.add(c); staff(0, 0x9aff6a); const sk = mk(new THREE.SphereGeometry(.13, 8, 8), 0xece8d8); sk.position.set(0, 1.45, 0); P.weapon.add(sk); break; }
+    case 'summoner': { staff(0, 0xffa8e8); const o = mk(new THREE.SphereGeometry(.14, 10, 8), 0x9ad8ff); o.material.emissive = new THREE.Color(0x4ab0ff); g.add(o); P.orb = o; break; }
+    case 'alchemist': { goggles(); const fl = new THREE.Group(), f = mk(new THREE.SphereGeometry(.14, 10, 8), 0x7aff8a); f.material.emissive = new THREE.Color(0x2aaa4a); f.position.y = .1; const nk = mk(new THREE.CylinderGeometry(.04, .05, .14, 6), 0xdde4f0); nk.position.y = .27; fl.add(f, nk); hand(fl); const bag = mk(new THREE.BoxGeometry(.5, .4, .25), 0x8a5a2a); bag.position.set(0, 1.0, -bw - .1); g.add(bag); break; }
+    case 'engineer': { goggles(); const w = new THREE.Group(), s = mk(new THREE.CylinderGeometry(.04, .04, .7, 6), 0xaab4c8), hd = mk(new THREE.TorusGeometry(.1, .04, 6, 10, 4.5), 0xaab4c8); s.position.y = .3; hd.position.y = .7; w.add(s, hd); w.rotation.x = 1.3; hand(w); const bp = mk(new THREE.CylinderGeometry(.22, .22, .5, 10), 0xc89a3a); bp.position.set(0, 1.1, -bw - .15); g.add(bp); const gr = mk(new THREE.TorusGeometry(.12, .04, 6, 10), 0x8a8a9a); gr.position.set(0, 1.25, -bw - .38); P.gearWheel = gr; g.add(gr); break; }
+    case 'druid': { for (let i = -1; i <= 1; i++) { const l = mk(new THREE.ConeGeometry(.07, .3, 5), 0x4fc060); l.position.set(i * .13, .38, .22); l.rotation.z = -i * .5; head.add(l); } staff(0, 0xb8ff6a); const m = mk(new THREE.SphereGeometry(.2, 8, 6, 0, 6.3, 0, 1.2), 0x3a8a46); m.position.y = 1.5; m.scale.set(1.5, .8, 1.2); g.add(m); break; }
+  }
+};
 // STAGE 1 / player: third-person movement, sprint, dodge roll, camera orbit, walk animation, creator and HUD
-const PL = { x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, roll: 0, rollCd: 0, stamina: 100, hp: 100, walk: 0 };
+const PL = { x: 0, z: 0, kx: 0, kz: 0, secret: 0, vx: 0, vz: 0, y: 0, face: 0, roll: 0, rollCd: 0, stamina: 100, hp: 100, walk: 0 };
 G.focus = PL; G.roomFloor = 1; G.roomIdx = 1;
 PL.reset = () => { PL.x = 0; PL.z = 0; PL.roll = 0; };
 G.use('player', {
@@ -354,7 +444,7 @@ G.use('player', {
     if (G.state !== 'play') return;
     const k = G.keys, ix = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), iz = (k.KeyS ? 1 : 0) - (k.KeyW ? 1 : 0);
     if (k.ArrowLeft || k.KeyQ) G.camYaw += 2 * dt; if (k.ArrowRight || k.KeyE) G.camYaw -= 2 * dt;
-    const sprint = k.ShiftLeft && PL.stamina > 1 && (ix || iz), sp = sprint ? 10 : 6, c = Math.cos(G.camYaw), s = Math.sin(G.camYaw);
+    const sprint = k.ShiftLeft && PL.stamina > 1 && (ix || iz), sp = (sprint ? 10 : 6) * (PL.block ? .5 : 1), c = Math.cos(G.camYaw), s = Math.sin(G.camYaw);
     let wx = ix * c + iz * s, wz = -ix * s + iz * c; const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
     PL.rollCd -= dt;
     if (k.Space && PL.roll <= 0 && PL.rollCd <= 0 && PL.stamina >= 20) { PL.roll = .4; PL.rollCd = .8; PL.stamina -= 20; PL.rvx = ix || iz ? wx : Math.sin(PL.face); PL.rvz = ix || iz ? wz : Math.cos(PL.face); }
@@ -362,15 +452,17 @@ G.use('player', {
     if (PL.roll > 0) { PL.roll -= dt; mv(PL.rvx * 14 * dt, PL.rvz * 14 * dt); PL.face = Math.atan2(PL.rvx, PL.rvz); }
     else if (ix || iz) { mv(wx * sp * dt, wz * sp * dt); PL.face = Math.atan2(wx, wz); PL.walk += dt * sp * 1.6; }
     PL.stamina = Math.max(0, Math.min(100, PL.stamina + (sprint ? -15 : 12) * dt));
-    const lim = ROOM.size - 4; PL.x = Math.max(-lim, Math.min(lim, PL.x)); PL.z = Math.max(-lim, Math.min(lim, PL.z));
+    if (PL.secret) { PL.x = Math.max(486, Math.min(514, PL.x)); PL.z = Math.max(-14, Math.min(14, PL.z)); } else { const lim = ROOM.size - 4; PL.x = Math.max(-lim, Math.min(lim, PL.x)); PL.z = Math.max(-lim, Math.min(lim, PL.z)); }
     PL.y = ROOM.height(PL.x, PL.z); H.position.set(PL.x, PL.y + (PL.roll > 0 ? .25 : 0), PL.z); H.rotation.y = PL.face; H.rotation.x = PL.roll > 0 ? (.4 - PL.roll) / .4 * 6.28 : 0;
     animate(ix || iz ? 1 : 0);
     const d = G.camDist, cy = ROOM.height(PL.x - Math.sin(G.camYaw) * 0, PL.z) , cx = PL.x + Math.sin(G.camYaw) * d * Math.cos(G.camPitch), cz = PL.z + Math.cos(G.camYaw) * d * Math.cos(G.camPitch);
     R.camera.position.set(cx, Math.max(PL.y + 1.6 + Math.sin(G.camPitch) * d, ROOM.height(cx, cz) + 1.3), cz); R.camera.lookAt(PL.x, PL.y + 1.3, PL.z);
+    if (PROG.unlocked && !PL.secret) {
     if (G.keyPressed('BracketRight')) UI.go(G.roomFloor, G.roomIdx % TOWER.rooms + 1);
     if (G.keyPressed('BracketLeft')) UI.go(G.roomFloor, (G.roomIdx + TOWER.rooms - 2) % TOWER.rooms + 1);
     if (G.keyPressed('Equal')) UI.go(Math.min(TOWER.floors, G.roomFloor + 1), 1);
     if (G.keyPressed('Minus')) UI.go(Math.max(1, G.roomFloor - 1), 1);
+    }
     UI.hud();
     if (G.keyPressed('KeyH') && INV.salve > 0 && PL.hp < 100) { INV.salve--; PL.hp = Math.min(100, PL.hp + 30); toast('Healing Salve used'); }
   }
@@ -378,86 +470,255 @@ G.use('player', {
 function animate(moving, P = HERO.parts) {
   const t = G.t, sw = moving ? Math.sin(PL.walk * 2.2) * .8 : 0;
   if (!P.legL) return; P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = -sw * .8; P.armR.rotation.x = sw * .8;
+  if (P.orb) P.orb.position.set(Math.cos(t * 2) * .8, 1.7 + Math.sin(t * 3) * .1, Math.sin(t * 2) * .8); if (P.gearWheel) P.gearWheel.rotation.z = t * 2;
   P.head.rotation.z = Math.sin(t * 1.2) * .03; P.body.position.y = 1.0 + Math.sin(t * 2) * .012; if (P.tail) P.tail.rotation.z = Math.sin(t * 3) * .3;
 }
 const prev = {}; G.keyPressed = c => { const d = !!G.keys[c] && !prev[c]; prev[c] = !!G.keys[c]; return d; };
-// STAGE 2 / interact: gathering, inventory, XP and levels, karma and reputation, quests (story, daily), NPC dialogue and trading
-const INV = { herb: 0, mushroom: 0, crystal: 0, coins: 20, salve: 1 };
-const PROG = { lvl: 1, xp: 0, karma: 0, rep: 0, done: {}, active: null, day: -1 };
-const QUESTS = {
-  q1: { title: 'Herb Gathering', need: { herb: 5 }, coins: 40, xp: 40, offer: 'Welcome, traveler. The Tower woke the old grove, and my potions are running low.\nBring me 5 Moonherbs (purple flowers) and I will pay you.', talk: 'The Moonherbs grow all over the village. Look for purple flowers.', done: 'Wonderful! These are fresh.' },
-  q2: { title: 'Treasures of the Grove', need: { mushroom: 3, crystal: 2 }, coins: 90, xp: 90, choice: 1, offer: 'The village shrine needs 3 Sunshrooms (orange) and 2 Aether Crystals (blue).\nThe crystals are rarer, search the terraces.', talk: 'Sunshrooms hide under the trees. Aether Crystals glow blue.', done: 'You found them! The shrine will shine again.\nThe village is poor. Will you donate half your reward?' },
-  daily: { title: 'Daily: Bountiful Harvest', need: { herb: 8 }, coins: 60, xp: 50, daily: 1, offer: 'A new day, a new order! The healers need 8 Moonherbs.\nThis request returns every in-game day.', talk: 'The healers are waiting for their Moonherbs.', done: 'Perfect, the healers will be glad.' },
+// STAGE 2 / combat: real-time melee + ranged + special, block, dodge i-frames, enemy AI with telegraphs, weaknesses, boss phases
+const EN = { list: [], proj: [], pops: [], rings: [] };
+const ETYPE = {
+  slime: { n: 'Slime', hp: 30, dmg: 5, spd: 2.8, aggro: 14, rng: 1.7, wind: .5, cd: 1.4, xp: 8, coins: 2, weak: 'fire', roam: 5 },
+  wolf: { n: 'Wolf', hp: 48, dmg: 8, spd: 6.8, aggro: 22, rng: 2, wind: .4, cd: 1.2, xp: 14, coins: 4, weak: 'lightning', roam: 9 },
+  goblin: { n: 'Goblin', hp: 62, dmg: 10, spd: 4.2, aggro: 18, rng: 2.1, wind: .55, cd: 1.5, xp: 18, coins: 6, weak: 'nature', roam: 4 },
+  chief: { n: 'Goblin Chief', hp: 240, dmg: 17, spd: 3.8, aggro: 24, rng: 3, wind: .85, cd: 2.1, xp: 90, coins: 45, weak: 'nature', roam: 3, scale: 1.7 },
+  skeleton: { n: 'Skeleton', hp: 58, dmg: 11, spd: 3.8, aggro: 18, rng: 2.2, wind: .7, cd: 1.7, xp: 20, coins: 6, weak: 'light', resist: 'dark', roam: 4 },
+  boss: { n: 'Grove Guardian', hp: 700, dmg: 22, spd: 3.2, aggro: 40, rng: 4, wind: 1, cd: 2.6, xp: 300, coins: 150, weak: 'fire', resist: 'nature', roam: 0, scale: 2.8, boss: 1 },
 };
-function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 2600); }
-function addXp(n) { PROG.xp += n; while (PROG.xp >= PROG.lvl * 30) { PROG.xp -= PROG.lvl * 30; PROG.lvl++; PL.hp = 100; toast('LEVEL UP! You are level ' + PROG.lvl); } }
-function dlg(name, text, btns) {
-  G.state = 'dialog'; const d = $('dlg'); d.hidden = false; d.innerHTML = `<b>${name}</b><p>${text}</p>`;
-  for (const b of btns) { const e = document.createElement('button'); e.textContent = b.label; e.onclick = b.fn; d.appendChild(e); }
-}
+const mk = (geo, c, o = .02) => R.mesh(geo, c, o);
+const BUILD = {
+  slime(e) { const g = new THREE.Group(), c = [0x6ad86a, 0x6ac8e8, 0xc86ae8][e.v % 3], b = mk(new THREE.SphereGeometry(.7, 16, 12), c); b.scale.y = .75; b.position.y = .5; b.material.transparent = true; b.material.opacity = .92; g.add(b); for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })), p = new THREE.Mesh(new THREE.SphereGeometry(.06, 6, 6), new THREE.MeshBasicMaterial({ color: 0x111122 })); w.position.set(s * .25, .62, .55); p.position.z = .09; w.add(p); g.add(w); } e.parts = { body: b }; return g; },
+  wolf(e) { const g = new THREE.Group(), c = 0x7a8aa8, body = mk(new THREE.CapsuleGeometry(.34, .9, 4, 10), c); body.rotation.x = Math.PI / 2; body.position.y = .8; const head = mk(new THREE.SphereGeometry(.3, 10, 8), c); head.position.set(0, .95, .8); const sn = mk(new THREE.ConeGeometry(.14, .35, 6), 0xdde0ee); sn.rotation.x = Math.PI / 2; sn.position.set(0, .88, 1.1); g.add(body, head, sn);
+    for (const s of [-1, 1]) { const ear = mk(new THREE.ConeGeometry(.09, .22, 5), c); ear.position.set(s * .17, 1.25, .75); g.add(ear); const eye = new THREE.Mesh(new THREE.SphereGeometry(.05, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffd040 })); eye.position.set(s * .13, 1.02, 1.04); g.add(eye); }
+    const tail = mk(new THREE.ConeGeometry(.12, .7, 6), c); tail.position.set(0, .95, -.85); tail.rotation.x = -1.2; g.add(tail); const legs = [];
+    for (const [x, z] of [[-.2, .5], [.2, .5], [-.2, -.5], [.2, -.5]]) { const l = new THREE.Group(); l.position.set(x, .6, z); const b = mk(new THREE.BoxGeometry(.14, .6, .14), c, .012); b.position.y = -.3; l.add(b); g.add(l); legs.push(l); } e.parts = { legs, tail }; return g; },
+  goblin(e) { const a = { race: 'dark_elf', cls: 'none', gender: 'm', hairStyle: 0, hair: '#3f6a2f', eyes: '#ffe040', skin: '#7acb5a', outfit: e.type === 'chief' ? '#a02a2a' : '#7a5a30', height: e.type === 'chief' ? 1.05 : .82, build: e.type === 'chief' ? 1.3 : 1, acc: 0, parts: {} }; const g = HERO.build3d(a); e.parts = a.parts; const club = new THREE.Group(), s = mk(new THREE.CylinderGeometry(.06, .13, .8, 6), 0x7a5238), sp = mk(new THREE.SphereGeometry(.16, 6, 6), 0x5a3a20); s.position.y = .35; sp.position.y = .78; club.add(s, sp); club.position.set(0, -.58, .1); club.rotation.x = 1.3; a.parts.armR.add(club); if (e.type === 'chief') { const c = mk(new THREE.ConeGeometry(.3, .5, 6), 0xffd86a); c.position.set(0, 2.2, 0); g.add(c); } return g; },
+  skeleton(e) { const a = { race: 'undead', cls: 'warrior', gender: 'm', hairStyle: 0, hair: '#d8d4c0', eyes: '#ff3030', skin: '#ece8d8', outfit: '#8a8878', height: 1, build: .8, acc: 0, parts: {} }; const g = HERO.build3d(a); e.parts = a.parts; return g; },
+  boss(e) { const g = new THREE.Group(), bark = 0x6a4a2e, tr = mk(new THREE.CapsuleGeometry(.9, 2.4, 6, 12), bark, .03); tr.position.y = 2; g.add(tr); const gr = [0x2f9a46, 0x3fb256, 0x55c466, 0x238a3e]; const crown = new THREE.Group(); for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.9 + (i % 3) * .3, 1), R.toon(gr[i % 4])); b.position.set(Math.cos(i * 2.1) * 1.1, 4.4 + (i % 3) * .5, Math.sin(i * 2.1) * 1.1); crown.add(b); } g.add(crown);
+    for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe040 })); eye.position.set(s * .38, 3.3, .8); g.add(eye); }
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(.5, .1, .1), new THREE.MeshBasicMaterial({ color: 0x331a10 })); mouth.position.set(0, 2.8, .88); g.add(mouth); const arms = {};
+    for (const s of [-1, 1]) { const ar = new THREE.Group(); ar.position.set(s * 1.1, 3.1, 0); const l = mk(new THREE.CapsuleGeometry(.28, 2.2, 4, 8), bark); l.position.y = -1.2; const f = mk(new THREE.IcosahedronGeometry(.5, 1), 0x3fb256); f.position.y = -2.5; ar.add(l, f); g.add(ar); arms[s < 0 ? 'armL' : 'armR'] = ar; }
+    for (let i = 0; i < 5; i++) { const r = mk(new THREE.ConeGeometry(.3, 1.4, 5), bark); r.position.set(Math.cos(i * 1.26) * 1.2, .2, Math.sin(i * 1.26) * 1.2); r.rotation.set(Math.sin(i * 1.26) * 1.2, 0, -Math.cos(i * 1.26) * 1.2); g.add(r); } e.parts = arms; return g; },
+};
+BUILD.chief = BUILD.goblin;
+EN.spawnOne = (g, type, x, z, v = 0, lvl = 1) => {
+  const d = ETYPE[type], e = { type, d, v, x, z, hx: x, hz: z, hp: d.hp * lvl, max: d.hp * lvl, state: 'idle', cd: 1, wt: 0, kx: 0, kz: 0, flash: 0, dead: false, rt: 0, face: 0, ph: 1, sum: 0, mats: [], wx: x, wz: z, wtm: 0, lvl };
+  e.g = BUILD[type](e); e.g.scale.multiplyScalar(d.scale || 1); g.add(e.g);
+  e.g.traverse(o => { if (o.isMesh && o.material.emissive && o.material.isMeshToonMaterial) e.mats.push(o.material); });
+  const bw = 1.6, back = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1030, depthTest: false })), fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff4a6a, depthTest: false }));
+  for (const s of [back, fill]) { s.center.set(0, .5); s.renderOrder = 21; g.add(s); } back.scale.set(bw + .1, .22, 1); fill.scale.set(bw, .14, 1); e.bar = { back, fill, w: bw, h: (d.boss ? 7.4 : type === 'chief' ? 3.9 : type === 'wolf' ? 1.9 : type === 'slime' ? 1.7 : 2.9) };
+  back.visible = fill.visible = false; e.y = ROOM.height(x, z); EN.place(e); EN.list.push(e); return e;
+};
+EN.place = e => { e.g.position.set(e.x, ROOM.height(e.x, e.z), e.z); e.g.rotation.y = e.face; };
+EN.spawn = (def, g) => {
+  for (const p of EN.proj) R.scene.remove(p.m); for (const p of EN.pops) R.scene.remove(p.s); for (const r of EN.rings) R.scene.remove(r.m);
+  EN.list = []; EN.proj = []; EN.pops = []; EN.rings = []; const r = G.rngFrom(def.seed ^ 0xabc), lvl = 1 + (def.floor - 1) * .18;
+  const rr = (a, b) => a + r() * (b - a);
+  if (def.village) {
+    for (let i = 0; i < 9; i++) EN.spawnOne(g, 'slime', rr(-90, 90), rr(45, 140), i, lvl);
+    for (let i = 0; i < 6; i++) EN.spawnOne(g, 'wolf', rr(-110, 110), rr(70, 170), i, lvl);
+    const c = POI.camp; for (let i = 0; i < 8; i++) { const a = r() * 6.28, d = 4 + r() * 9; EN.spawnOne(g, 'goblin', c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, i, lvl); } EN.spawnOne(g, 'chief', c.x, c.z - 3, 0, lvl);
+    const u = POI.ruins; for (let i = 0; i < 6; i++) { const a = r() * 6.28, d = 5 + r() * 11; EN.spawnOne(g, 'skeleton', u.x + Math.cos(a) * d, u.z + Math.sin(a) * d, i, lvl); }
+    EN.boss = EN.spawnOne(g, 'boss', POI.arena.x, POI.arena.z, 0, 1);
+  } else {
+    const types = BIOMES[def.biome].g1 > 0x888888 ? ['slime', 'wolf'] : ['skeleton', 'wolf', 'slime'], n = 6 + Math.floor(def.danger * 1.5);
+    for (let i = 0; i < n; i++) { const x = rr(-ROOM.size * .8, ROOM.size * .8), z = rr(-ROOM.size * .8, ROOM.size * .8); if (Math.hypot(x, z) < 20) continue; EN.spawnOne(g, types[i % types.length], x, z, i, lvl); }
+  }
+};
+EN.popup = (txt, col, x, y, z, big) => { const c = document.createElement('canvas'); c.width = 192; c.height = 64; const q = c.getContext('2d'); q.font = 'bold ' + (big ? 40 : 34) + 'px system-ui'; q.textAlign = 'center'; q.lineWidth = 6; q.strokeStyle = '#1a1030'; q.strokeText(txt, 96, 44); q.fillStyle = col; q.fillText(txt, 96, 44); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); s.scale.set(2.4, .8, 1); s.position.set(x, y, z); s.renderOrder = 22; R.scene.add(s); EN.pops.push({ s, t: 0 }); };
+PL.maxhp = 100; PL.inv = 0; PL.atkCd = 0; PL.spCd = 0; PL.swing = 0; PL.combo = 0; PL.comboT = 0; PL.block = false; PL.noHit = 0;
+EN.pdmg = () => { const st = HERO.stats(), main = MAIN[HERO.cls] || 'INT'; return (6 + st[main] * 1.3 + PROG.lvl * 1.6) * (INV.blade ? 1.25 : 1); };
+EN.hit = (e, dmg, kb, elem) => {
+  if (e.dead) return; let m = 1, tag = ''; if (elem && e.d.weak === elem) { m = 1.5; tag = ' WEAK!'; } else if (elem && e.d.resist === elem) { m = .6; tag = ' resist'; }
+  const crit = Math.random() < .08 + (INV.charm ? .1 : 0) + HERO.stats().LCK * .004; if (crit) m *= 1.8; dmg = Math.round(dmg * m); e.hp -= dmg; e.flash = .12;
+  const dx = e.x - PL.x, dz = e.z - PL.z, l = Math.hypot(dx, dz) || 1, k = e.d.boss ? kb * .1 : kb; e.kx = dx / l * k; e.kz = dz / l * k; if (e.state === 'idle') e.state = 'chase'; if (e.state === 'wind' && !e.d.boss && kb > 6) { e.state = 'chase'; e.cd = .6; }
+  EN.popup(dmg + (crit ? '!' : '') + tag, tag.includes('WEAK') ? '#ffd86a' : crit ? '#ff8aff' : '#ffffff', e.x, e.y + e.bar.h, e.z, crit);
+  e.bar.back.visible = e.bar.fill.visible = true; if (e.hp <= 0) EN.die(e);
+};
+EN.die = e => {
+  e.dead = true; e.g.visible = false; e.rt = G.t + (e.d.boss ? 120 : e.type === 'chief' ? 70 : 45); const c = Math.round(e.d.coins * (1 + PROG.lvl * .1)); INV.coins += c; addXp(Math.round(e.d.xp * (e.lvl || 1)));
+  EN.popup('+' + c + 'c', '#ffd86a', e.x, e.y + 1.5, e.z); if (e.d.boss && !INV.heart) { INV.heart = 1; toast('Guardian Heart acquired! Max HP +20'); } QUEST.onKill(e.type);
+  if (G.hash(e.x | 0, e.z | 0, G.frame) % 6 === 0) { INV.herb++; EN.popup('+Moonherb', '#b070ff', e.x, e.y + 2.2, e.z); }
+};
+EN.ring = (x, z, r, col, t) => { const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, ROOM.height(x, z) + .15, z); R.scene.add(m); EN.rings.push({ m, r, t: 0, dur: t, col }); };
+EN.hurt = (n, e) => {
+  if (PL.roll > 0 || PL.inv > 0 || PL.hp <= 0) return; if (PL.block) { n *= .25; PL.stamina = Math.max(0, PL.stamina - 12); }
+  n = Math.max(1, Math.round(n)); PL.hp -= n; PL.inv = .45; PL.noHit = 6; EN.popup('-' + n, '#ff6a6a', PL.x, PL.y + 2.3, PL.z);
+  if (e) { const dx = PL.x - e.x, dz = PL.z - e.z, l = Math.hypot(dx, dz) || 1; PL.kx = dx / l * 6; PL.kz = dz / l * 6; }
+  if (PL.hp <= 0) { PL.hp = PL.maxhp; const lost = Math.floor(INV.coins * .15); INV.coins -= lost; PL.x = 0; PL.z = 6; PL.secret = 0; toast('You were defeated. Lost ' + lost + ' coins. Respawned at the village.'); for (const q of EN.list) if (q.state !== 'idle') { q.state = 'idle'; } }
+};
+EN.flashMats = (e, t) => { for (const m of e.mats) m.emissive.setRGB(t > 0 ? .9 : e.state === 'wind' ? .5 + Math.sin(G.t * 40) * .3 : 0, t > 0 ? .9 : 0, t > 0 ? .9 : 0); };
+EN.near = (maxD, cone) => { let best = null, bd = maxD; for (const e of EN.list) { if (e.dead) continue; const d = Math.hypot(e.x - PL.x, e.z - PL.z); if (d >= bd) continue; if (cone) { const a = Math.atan2(e.x - PL.x, e.z - PL.z), df = Math.abs(((a - PL.face + 9.42) % 6.283) - 3.14159); if (df > cone) continue; } best = e; bd = d; } return best; };
+EN.attack = () => {
+  const cls = HERO.cls, d = EN.pdmg(), el = ELEM[cls]; PL.comboT = 1.1; PL.combo = (PL.combo % 3) + 1; const cm = [0, 1, 1.2, 1.9][PL.combo];
+  PL.atkCd = RANGED[cls] ? .5 : .32 + (PL.combo === 3 ? .15 : 0); PL.swing = .26;
+  if (RANGED[cls]) { const t = EN.near(32, 1.0), a = t ? Math.atan2(t.x - PL.x, t.z - PL.z) : PL.face; PL.face = a; const m = new THREE.Mesh(new THREE.SphereGeometry(cls === 'archer' ? .12 : .25, 8, 8), new THREE.MeshBasicMaterial({ color: { mage: 0xff7a3a, archer: 0xe8f4ff, necromancer: 0x9aff6a, summoner: 0xffa8e8, alchemist: 0x7aff8a, engineer: 0xffe040, druid: 0xb8ff6a }[cls] })); m.position.set(PL.x, PL.y + 1.4, PL.z); R.scene.add(m); EN.proj.push({ m, vx: Math.sin(a) * 28, vz: Math.cos(a) * 28, t: 0, dmg: d * 1.1 * cm, el }); }
+  else { for (const e of EN.list) { if (e.dead) continue; const dx = e.x - PL.x, dz = e.z - PL.z, dist = Math.hypot(dx, dz) - (e.d.scale || 1) * .5; if (dist > 3.2) continue; const a = Math.atan2(dx, dz), df = Math.abs(((a - PL.face + 9.42) % 6.283) - 3.14159); if (df < 1.25) EN.hit(e, d * cm, PL.combo === 3 ? 9 : 4, el === 'none' ? null : el); } PL.lunge = PL.combo === 3 ? .12 : .06; }
+};
+EN.special = () => {
+  if (PL.spCd > 0 || PL.stamina < 25) return; PL.stamina -= 25; PL.spCd = 6; const d = EN.pdmg() * 2.3, el = ELEM[HERO.cls]; EN.ring(PL.x, PL.z, 7, { fire: 0xff7a3a, light: 0xfff0a0, dark: 0xb06aff, nature: 0xb8ff6a, lightning: 0xffe040 }[el] || 0x8ad8ff, .4); PL.swing = .4;
+  for (const e of EN.list) if (!e.dead && Math.hypot(e.x - PL.x, e.z - PL.z) < 7.5) EN.hit(e, d, 11, el === 'none' ? null : el);
+};
+EN.updateEnemy = (e, dt) => {
+  if (e.dead) { if (G.t > e.rt) { e.dead = false; e.hp = e.max; e.g.visible = true; e.x = e.hx; e.z = e.hz; e.state = 'idle'; e.bar.back.visible = e.bar.fill.visible = false; } return; }
+  const d = e.d, dx = PL.x - e.x, dz = PL.z - e.z, dist = Math.hypot(dx, dz), safe = ROOM.village && Math.abs(PL.x) < 36 && PL.z > -80 && PL.z < 26 && !PL.secret;
+  e.cd -= dt; e.flash -= dt; let mvx = 0, mvz = 0, sp = d.spd * (d.boss && e.hp < e.max * .5 ? 1.3 : 1);
+  if (e.state === 'idle') { if (!safe && dist < d.aggro && PL.hp > 0 && PL.x < 400) e.state = 'chase'; else { e.wtm -= dt; if (e.wtm <= 0) { e.wtm = 2 + Math.random() * 3; const a = Math.random() * 6.28, r = d.roam * Math.random(); e.wx = e.hx + Math.cos(a) * r; e.wz = e.hz + Math.sin(a) * r; } const wx = e.wx - e.x, wz = e.wz - e.z, l = Math.hypot(wx, wz); if (l > .5) { mvx = wx / l * sp * .35; mvz = wz / l * sp * .35; e.face = Math.atan2(wx, wz); } } }
+  else if (e.state === 'chase') {
+    const home = Math.hypot(e.x - e.hx, e.z - e.hz); if (safe || PL.hp <= 0 || dist > d.aggro * 2.2 || home > (d.boss ? 60 : 55)) { e.state = 'idle'; e.wx = e.hx; e.wz = e.hz; e.wtm = 5; e.hp = Math.min(e.max, e.hp + e.max * .3); }
+    else { e.face = Math.atan2(dx, dz); const want = d.boss ? 3.2 : d.rng * .8; if (dist > want) { mvx = dx / dist * sp; mvz = dz / dist * sp; } if (e.cd <= 0) { if (dist < d.rng + (d.boss ? 3 : 0)) { e.state = 'wind'; e.wt = d.wind; e.atk = 'melee'; if (d.boss) { e.atk = Math.random() < .6 ? 'slam' : 'swing'; if (e.atk === 'slam') EN.ring(e.x, e.z, 7, 0xff4040, d.wind); } } else if (d.boss && dist > 11) { e.state = 'wind'; e.wt = .9; e.atk = 'charge'; e.cdir = Math.atan2(dx, dz); EN.ring(e.x, e.z, 3, 0xff8a40, .9); } }
+      if (d.boss && e.hp < e.max * .5 && G.t > e.sum) { e.sum = G.t + 14; for (let i = 0; i < 2; i++) { const s = EN.spawnOne(e.g.parent, 'slime', e.x + (i ? 5 : -5), e.z + 3, i, 1); s.state = 'chase'; s.minion = 1; s.rt = G.t + 1e9; } EN.popup('Summon!', '#b8ff6a', e.x, e.y + 8, e.z, 1); } }
+  } else if (e.state === 'wind') {
+    e.wt -= dt; if (e.atk !== 'charge') e.face = Math.atan2(dx, dz);
+    if (e.wt <= 0) { if (e.atk === 'slam') { if (dist < 7.3) EN.hurt(d.dmg * 1.3, e); EN.ring(e.x, e.z, 7.5, 0xffffff, .25); } else if (e.atk === 'charge') { e.state = 'charge'; e.ct = .65; return; } else if (dist < d.rng * 1.35 + (e.atk === 'swing' ? 2 : 0)) EN.hurt(d.dmg, e); e.cd = d.cd; e.state = 'chase'; }
+  } else if (e.state === 'charge') { e.ct -= dt; mvx = Math.sin(e.cdir) * 20; mvz = Math.cos(e.cdir) * 20; e.face = e.cdir; if (dist < 3.2) { EN.hurt(d.dmg * 1.1, e); e.ct = 0; } if (e.ct <= 0) { e.state = 'chase'; e.cd = d.cd; } }
+  e.x += (mvx + e.kx) * dt; e.z += (mvz + e.kz) * dt; e.kx *= Math.pow(.02, dt); e.kz *= Math.pow(.02, dt); if (ROOM.village && !PL.secret) for (const c of ROOM.colliders) { const cx = e.x - c.x, cz = e.z - c.z, l = Math.hypot(cx, cz); if (l < c.r + .6) { e.x = c.x + cx / (l || 1) * (c.r + .6); e.z = c.z + cz / (l || 1) * (c.r + .6); } }
+  const lim = ROOM.size - 3; e.x = Math.max(-lim, Math.min(lim, e.x)); e.z = Math.max(-lim, Math.min(lim, e.z)); const ny = ROOM.height(e.x, e.z); e.y = ny; EN.place(e);
+  const t = G.t, P = e.parts, mv = Math.hypot(mvx, mvz) > .3;
+  if (e.type === 'slime') { P.body.scale.set(1 + Math.sin(t * 7 + e.v) * .08, .75 - Math.sin(t * 7 + e.v) * .1, 1 + Math.sin(t * 7 + e.v) * .08); e.g.position.y += mv ? Math.abs(Math.sin(t * 6 + e.v)) * .4 : 0; if (e.state === 'wind') e.g.scale.setScalar(1 + (1 - e.wt / d.wind) * .25); else e.g.scale.setScalar(1); }
+  else if (e.type === 'wolf') { P.legs.forEach((l, i) => l.rotation.x = mv ? Math.sin(t * 14 + i * 1.6) * .9 : 0); P.tail.rotation.z = Math.sin(t * 5) * .4; if (e.state === 'wind') e.g.position.y += .3; }
+  else if (e.type === 'boss') { const w = e.state === 'wind' ? (1 - e.wt / d.wind) : 0; P.armL.rotation.x = e.atk === 'swing' || e.atk === 'melee' ? -w * 2.2 : -w * 3; P.armR.rotation.x = P.armL.rotation.x; if (!w) P.armL.rotation.x = P.armR.rotation.x = Math.sin(t * 1.5) * .15; }
+  else if (P && P.legL) { const sw = mv ? Math.sin(t * 9 + e.v) * .8 : 0; P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = -sw * .6; P.armR.rotation.x = e.state === 'wind' ? -2 + (1 - e.wt / d.wind) * 2.6 : sw * .6; }
+  EN.flashMats(e, e.flash);
+  const b = e.bar; b.back.position.set(e.x - b.w / 2 - .05, ny + b.h, e.z); b.fill.position.set(e.x - b.w / 2, ny + b.h, e.z); b.fill.scale.x = Math.max(.001, b.w * e.hp / e.max);
+};
+G.use('combat', {
+  update(dt) {
+    PL.maxhp = Math.round(70 + HERO.stats().VIT * 4 + PROG.lvl * 6 + (INV.heart ? 20 : 0)); if (PL.hp > PL.maxhp) PL.hp = PL.maxhp;
+    if (G.state === 'play' || G.state === 'dialog') for (const e of EN.list) EN.updateEnemy(e, dt);
+    if (G.state !== 'play') return; const k = G.keys;
+    PL.atkCd -= dt; PL.spCd -= dt; PL.inv -= dt; PL.noHit -= dt; PL.comboT -= dt; if (PL.comboT <= 0) PL.combo = 0; PL.swing -= dt;
+    PL.block = !!k.KeyB && PL.stamina > 1 && PL.roll <= 0; if (PL.block) PL.stamina = Math.max(0, PL.stamina - 10 * dt);
+    if (PL.noHit <= 0 && PL.hp < PL.maxhp) PL.hp = Math.min(PL.maxhp, PL.hp + dt * 1.5);
+    if (PL.kx) { const nx = PL.x + PL.kx * dt, nz = PL.z + PL.kz * dt; if (!ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4) && (ROOM.height(nx, nz) - PL.y) < .6) { PL.x = nx; PL.z = nz; } PL.kx *= Math.pow(.02, dt); PL.kz *= Math.pow(.02, dt); if (Math.abs(PL.kx) < .1) PL.kx = PL.kz = 0; }
+    if (PL.lunge) { const nx = PL.x + Math.sin(PL.face) * 6 * PL.lunge, nz = PL.z + Math.cos(PL.face) * 6 * PL.lunge; if (!ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4)) { PL.x = nx; PL.z = nz; } PL.lunge = 0; }
+    if (k.KeyJ && PL.atkCd <= 0 && PL.roll <= 0) EN.attack();
+    if (G.keyPressed('KeyK')) EN.special();
+    const P = HERO.parts; if (P.armR) { if (PL.swing > 0) P.armR.rotation.x = RANGED[HERO.cls] ? -1.5 : -2.4 + (1 - PL.swing / .26) * 2.8; if (PL.block) { P.armL.rotation.x = -1.4; P.armR.rotation.x = -1.4; } }
+    for (const p of EN.proj) { p.t += dt; p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; for (const e of EN.list) if (!e.dead && Math.hypot(e.x - p.m.position.x, e.z - p.m.position.z) < 1.1 * (e.d.scale || 1) && !p.dead) { p.dead = 1; EN.hit(e, p.dmg, 3, p.el); } if (p.t > 1.2) p.dead = 1; if (p.dead) R.scene.remove(p.m); }
+    EN.proj = EN.proj.filter(p => !p.dead);
+    for (const r of EN.rings) { r.t += dt; const f = Math.min(1, r.t / r.dur); r.m.scale.setScalar(r.r * (r.dur < .3 || r.col === 0xffffff ? f : 1) + .01); r.m.material.opacity = .85 * (1 - (r.dur < .5 && r.col !== 0xff4040 && r.col !== 0xff8a40 ? f : f * .3)); if (r.t >= r.dur + (r.col === 0xff4040 || r.col === 0xff8a40 ? 0 : .1)) { r.dead = 1; R.scene.remove(r.m); } } EN.rings = EN.rings.filter(r => !r.dead);
+  }
+});
+G.use('popups', { update(dt) { for (const p of EN.pops) { p.t += dt; p.s.position.y += dt * 1.6; p.s.material.opacity = Math.max(0, 1 - p.t / .9); if (p.t > .9) { p.dead = 1; R.scene.remove(p.s); p.s.material.map.dispose(); } } EN.pops = EN.pops.filter(p => !p.dead); } });
+// STAGE 2 / interact: gathering, inventory, XP, karma/reputation, quest engine (gather, hunt, boss, deliver, explore, hidden), dialogue, trading, portal gate
+const INV = { herb: 0, mushroom: 0, crystal: 0, coins: 20, salve: 1 };
+const PROG = { lvl: 1, xp: 0, karma: 0, rep: 0, q: {}, count: 0, unlocked: false, chests: {} };
+const GATE = 10;
+const Q = {
+  herb: { t: 'Herb Gathering', giver: 'elder', kind: 'gather', need: { herb: 5 }, coins: 40, xp: 40, req: [], offer: 'Welcome, traveler. The Tower woke the old grove and my potions are running low.\nBring me 5 Moonherbs (purple flowers).', ready: 'Wonderful, these are fresh!' },
+  treasure: { t: 'Treasures of the Grove', giver: 'elder', kind: 'gather', need: { mushroom: 3, crystal: 2 }, coins: 90, xp: 90, choice: 1, req: ['herb'], offer: 'The village shrine needs 3 Sunshrooms (orange) and 2 Aether Crystals (blue). Search the plateau and the fields.', ready: 'You found them! The shrine will shine again.\nThe village is poor. Will you donate half your reward?' },
+  letter: { t: "Lyra's Letter", giver: 'elder', kind: 'deliver', to: 'merchant', coins: 35, xp: 35, req: ['herb'], offer: 'Take this sealed letter to Merchant Tobin at the market stall. Do not open it.' },
+  tower: { t: 'Eyes on the Watchtower', giver: 'elder', kind: 'reach', at: 'tower', label: 'the Watchtower', coins: 75, xp: 80, req: ['letter'], offer: 'Scout the old Watchtower on the northern plateau (a golden beam will mark it) and report what you see.', ready: 'So the tower still stands. Good news.' },
+  cave: { t: 'The Whispering Cave', giver: 'elder', kind: 'reach', at: 'cave', label: 'the Whispering Cave', coins: 90, xp: 100, req: ['tower'], offer: 'Far to the north-east lies a cave that hums with blue light. Find it (a golden beam will mark it) and come back.', ready: 'Aether crystals everywhere... then the stories are true.' },
+  slime: { t: 'Slime Trouble', giver: 'guard', kind: 'kill', mon: ['slime'], n: 6, coins: 50, xp: 60, req: [], offer: 'Slimes in the southern fields are eating the crops. Defeat 6 of them.\nTip: fire magic burns them (WEAK!).', ready: 'The fields are safer. Take your pay.' },
+  wolf: { t: 'Wolf Pack', giver: 'guard', kind: 'kill', mon: ['wolf'], n: 5, coins: 75, xp: 85, req: ['slime'], offer: 'A wolf pack hunts our travelers in the south. Kill 5 wolves. They are fast, so use your dodge roll (Space).', ready: 'Five wolves down. You fight well.' },
+  goblin: { t: 'Clear the Goblin Camp', giver: 'guard', kind: 'kill', mon: ['goblin', 'chief'], n: 8, coins: 120, xp: 140, req: ['wolf'], offer: 'Goblins raided a cart. Their camp is to the EAST. Slay 8 goblins, their Chief is tough. Block with B, strike with J, and use K for your special.', ready: 'The camp is broken! The village owes you.' },
+  skeleton: { t: 'Restless Bones', giver: 'guard', kind: 'kill', mon: ['skeleton'], n: 5, coins: 110, xp: 130, req: ['goblin'], offer: 'Skeletons rise in the western ruins. Destroy 5. Light magic and holy strikes work best.', ready: 'May they rest in peace.' },
+  boss: { t: 'The Grove Guardian', giver: 'guard', kind: 'kill', mon: ['boss'], n: 1, coins: 300, xp: 320, req: ['skeleton'], offer: 'Far north on the plateau sleeps the Grove Guardian, an ancient treant. It slams the ground and charges. When hurt it calls slimes. Beat it and you are a hero.', ready: 'You felled the Guardian! Legends will be told.' },
+  d_gather: { t: 'Daily: Bountiful Harvest', giver: 'elder', kind: 'gather', need: { herb: 8 }, coins: 60, xp: 50, daily: 1, req: [], offer: 'A new day, a new order! The healers need 8 Moonherbs. This returns every day.', ready: 'Perfect, the healers will be glad.' },
+  d_hunt: { t: 'Daily: Patrol', giver: 'guard', kind: 'kill', mon: 'any', n: 5, coins: 70, xp: 70, daily: 1, req: [], offer: 'Patrol the wilds today: defeat any 5 monsters. New orders every day.', ready: 'Good patrol. Here is your coin.' },
+  chests: { t: "Treasure Hunter's Trail", hidden: 1, kind: 'chests', n: 3, coins: 220, xp: 220, item: 'charm' },
+  mira: { t: "Mira's Locket", hidden: 1, kind: 'locket', coins: 130, xp: 160, karma: 3 },
+  slab: { t: 'The Sealed Slab', hidden: 1, kind: 'secret', coins: 160, xp: 260, item: 'blade' },
+};
+const ITEMTXT = { heart: 'Guardian Heart (+20 max HP)', charm: "Wanderer's Charm (+crit)", blade: 'Moonlit Blade (+25% dmg)', key: 'Old Key', letter: "Lyra's Letter", locket: "Mira's Locket" };
+const day = () => Math.floor(G.t / G.DAY);
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 3000); }
+function addXp(n) { PROG.xp += n; while (PROG.xp >= PROG.lvl * 30) { PROG.xp -= PROG.lvl * 30; PROG.lvl++; PL.hp = PL.maxhp; toast('LEVEL UP! You are level ' + PROG.lvl); } }
+function dlg(name, text, btns) { G.state = 'dialog'; const d = $('dlg'); d.hidden = false; d.innerHTML = `<b>${name}</b><p>${text}</p>`; for (const b of btns) { const e = document.createElement('button'); e.textContent = b.label; e.onclick = b.fn; d.appendChild(e); } }
 function closeDlg() { $('dlg').hidden = true; if (G.state === 'dialog') G.state = 'play'; }
-const need = q => Object.entries(q.need).map(([k, v]) => `${GK[k].n} ${Math.min(INV[k], v)}/${v}`).join(', ');
-function finishQuest(id, donate) {
-  const q = QUESTS[id]; for (const k in q.need) INV[k] -= q.need[k];
-  const coins = Math.round(q.coins * (donate ? .5 : 1)); INV.coins += coins; addXp(q.xp);
+function state(id) { const s = PROG.q[id]; if (!s) return 'none'; if (s.s === 'done') return Q[id].daily && s.day !== day() ? 'none' : 'done'; return s.s; }
+const avail = id => !Q[id].hidden && state(id) === 'none' && Q[id].req.every(r => state(r) === 'done');
+function isReady(id) { const q = Q[id], s = PROG.q[id]; if (state(id) !== 'active') return false; if (q.kind === 'gather') return Object.entries(q.need).every(([k, v]) => INV[k] >= v); if (q.kind === 'kill') return s.n >= q.n; if (q.kind === 'reach') return !!s.reached; return false; }
+function prog(id) { const q = Q[id], s = PROG.q[id] || {}; if (q.kind === 'gather') return Object.entries(q.need).map(([k, v]) => `${GK[k].n} ${Math.min(INV[k], v)}/${v}`).join(', '); if (q.kind === 'kill') return `${q.mon === 'any' ? 'Monsters' : q.mon[0] === 'goblin' ? 'Goblins' : q.mon[0] === 'boss' ? 'Guardian' : q.mon[0] + 's'} ${Math.min(s.n || 0, q.n)}/${q.n}`; if (q.kind === 'reach') return s.reached ? 'Report back' : 'Find ' + q.label; if (q.kind === 'deliver') return 'Deliver to Merchant Tobin'; if (q.kind === 'chests') return `Hidden chests ${Object.keys(PROG.chests).filter(k => k !== 'secret').length}/3`; if (q.kind === 'locket') return INV.locket ? 'Return the locket to Mira (night)' : "Find Mira's Locket"; if (q.kind === 'secret') return INV.key ? 'Find the lock that fits the Old Key' : 'Find the key'; return ''; }
+function accept(id) { PROG.q[id] = { s: 'active', n: 0, day: day() }; if (Q[id].kind === 'deliver') INV.letter = 1; closeDlg(); toast('Quest accepted: ' + Q[id].t); }
+function complete(id, donate) {
+  const q = Q[id]; if (q.kind === 'gather') for (const k in q.need) INV[k] -= q.need[k]; if (q.kind === 'deliver') INV.letter = 0;
+  const c = Math.round(q.coins * (donate ? .5 : 1)); INV.coins += c; addXp(q.xp); if (q.item) { INV[q.item] = 1; } if (q.karma) PROG.karma += q.karma;
   if (q.choice) { PROG.karma += donate ? 5 : -2; PROG.rep += donate ? 15 : 3; } else PROG.rep += 2;
-  if (q.daily) PROG.day = Math.floor(G.t / 120); else PROG.done[id] = 1;
-  PROG.active = null; toast(`Quest complete! +${coins} coins, +${q.xp} XP` + (q.choice ? (donate ? '  (Karma +5, Village reputation +15)' : '  (Karma -2)') : '')); closeDlg();
+  PROG.q[id] = { s: 'done', day: day() }; PROG.count++; let m = `Quest complete: ${q.t}  +${c} coins, +${q.xp} XP`; if (q.item) m += `  |  ${ITEMTXT[q.item]}`; if (q.choice) m += donate ? '  |  Karma +5' : '  |  Karma -2'; toast(m); closeDlg();
+  if (!PROG.unlocked && PROG.count >= GATE) { PROG.unlocked = true; setTimeout(() => toast('The Tower portal awakens! (' + PROG.count + ' quests done) Step into the glowing ring and press F.'), 3200); }
 }
-function elderTalk() {
-  const N = 'Elder Lyra', a = PROG.active, day = Math.floor(G.t / 120);
-  if (a) { const q = QUESTS[a], ok = Object.entries(q.need).every(([k, v]) => INV[k] >= v);
-    if (!ok) return dlg(N, q.talk + '\n\nProgress: ' + need(q), [{ label: 'I will keep looking', fn: closeDlg }]);
-    if (q.choice) return dlg(N, q.done, [{ label: 'Keep the full reward', fn: () => finishQuest(a, 0) }, { label: 'Donate half to the village', fn: () => finishQuest(a, 1) }]);
-    return dlg(N, q.done, [{ label: 'Turn in', fn: () => finishQuest(a, 0) }]); }
-  const next = ['q1', 'q2'].find(id => !PROG.done[id]) || (PROG.day !== day ? 'daily' : null);
-  if (!next) return dlg(N, 'You have done all I can ask today. Come back tomorrow.\nThe glowing ring near the village leads to other rooms of the Tower. Use [ and ] to travel.', [{ label: 'Farewell', fn: closeDlg }]);
-  const q = QUESTS[next]; dlg(N, q.offer + '\n\nReward: ' + q.coins + ' coins, ' + q.xp + ' XP', [{ label: 'Accept quest', fn: () => { PROG.active = next; closeDlg(); toast('Quest accepted: ' + q.title); } }, { label: 'Not now', fn: closeDlg }]);
+const QUEST = {
+  onKill(type) { for (const id in Q) { const q = Q[id]; if (q.kind !== 'kill' || state(id) !== 'active') continue; if (q.mon === 'any' || q.mon.includes(type)) { const s = PROG.q[id]; if (s.n < q.n && ++s.n >= q.n) toast(`Objective complete: ${q.t}. Report to ${q.giver === 'guard' ? 'Captain Rowan' : 'Elder Lyra'}`); } } },
+  openChest(id) { if (PROG.chests[id]) return; PROG.chests[id] = 1; const c = 30 + (G.hash(id.length, 5) % 40); INV.coins += c; toast(`Hidden chest found! +${c} coins`);
+    if (!PROG.q.chests) { PROG.q.chests = { s: 'active' }; setTimeout(() => toast("Hidden quest discovered: Treasure Hunter's Trail (find 3 chests)"), 3300); }
+    if (Object.keys(PROG.chests).filter(k => k !== 'secret').length >= 3 && state('chests') === 'active') complete('chests'); },
+  hollow() { INV.key = 1; if (!PROG.q.slab) PROG.q.slab = { s: 'active' }; toast('You found an Old Key in the hollow! Hidden quest: The Sealed Slab'); },
+  slab() { if (!INV.key) return dlg('Glowing slab', 'Ancient runes cover the stone. There is a keyhole, but you have no key.\nSomething in the world must hold it.', [{ label: 'Step back', fn: closeDlg }]); closeDlg(); PL.x = 500; PL.z = 8; PL.secret = 1; toast('The slab opens, a hidden passage leads to a secret room!'); },
+  secretChest() { INV.blade = 1; complete('slab'); },
+};
+const RUMORS = ['They say the northern plateau holds a golden watchtower. Climb the stairs in the village centre.', 'A giant old tree west of the plateau hums at night. Check it for a glowing hollow.', 'In the western ruins stands a slab with a keyhole. What fits it, I wonder?', 'Three treasure chests are hidden: behind the watchtower, by the southern pond, and at the back of the ruins.', 'A ghost girl wanders the western ruins, but only at night.', 'Wolves roam the south, goblins camp in the east, skeletons haunt the ruins, and the Guardian sleeps far north.'];
+let rumor = 0;
+function giverTalk(role, name) {
+  const ids = Object.keys(Q).filter(id => Q[id].giver === role), ready = ids.filter(isReady), av = ids.filter(avail), act = ids.filter(id => state(id) === 'active' && !isReady(id)), btns = [];
+  let text = role === 'elder' ? 'The grove listens to those who help it.' : 'Stay sharp out there. Monsters do not rest.';
+  if (act.length) text += '\n\nIn progress:\n' + act.map(id => ' - ' + Q[id].t + ': ' + prog(id)).join('\n');
+  if (!ready.length && !av.length && !act.length) text += '\nNothing more for now. Come back tomorrow for new orders.';
+  for (const id of ready) btns.push({ label: 'Report: ' + Q[id].t, fn: () => Q[id].choice ? dlg(name, Q[id].ready, [{ label: 'Keep the full reward', fn: () => complete(id, 0) }, { label: 'Donate half to the village', fn: () => complete(id, 1) }]) : dlg(name, Q[id].ready + `\n\nReward: ${Q[id].coins} coins, ${Q[id].xp} XP`, [{ label: 'Accept reward', fn: () => complete(id) }]) });
+  for (const id of av.slice(0, 3)) btns.push({ label: 'Quest: ' + Q[id].t, fn: () => dlg(name, Q[id].offer + `\n\nReward: ${Q[id].coins} coins, ${Q[id].xp} XP`, [{ label: 'Accept', fn: () => accept(id) }, { label: 'Not now', fn: closeDlg }]) });
+  btns.push({ label: 'Leave', fn: closeDlg }); dlg(name, text, btns);
 }
-const price = k => Math.max(1, Math.round(GK[k].price * (.8 + .4 * ((G.hash(Math.floor(G.t / 120), k.length * 7) % 100) / 100))));
+const price = k => Math.max(1, Math.round(GK[k].price * (.8 + .4 * ((G.hash(day(), k.length * 7) % 100) / 100))));
 function merchantTalk(msg) {
   const N = 'Merchant Tobin', btns = [];
+  if (state('letter') === 'active') btns.push({ label: "Deliver Lyra's letter", fn: () => { complete('letter'); } });
   for (const k in GK) if (INV[k] > 0) btns.push({ label: `Sell all ${GK[k].n} (${INV[k]}) for ${INV[k] * price(k)}`, fn: () => { INV.coins += INV[k] * price(k); INV[k] = 0; merchantTalk('Pleasure doing business!'); } });
   btns.push({ label: 'Buy Healing Salve (15)', fn: () => { if (INV.coins >= 15) { INV.coins -= 15; INV.salve++; merchantTalk('A fine salve. Press H to use it.'); } else merchantTalk('Not enough coins.'); } });
-  btns.push({ label: 'Leave', fn: closeDlg });
-  dlg(N, (msg || 'Fresh prices today! Prices change every day.') + `\n\nYour coins: ${INV.coins}   |   Today: Moonherb ${price('herb')}, Sunshroom ${price('mushroom')}, Crystal ${price('crystal')}`, btns);
+  btns.push({ label: 'Ask for rumors', fn: () => merchantTalk('"' + RUMORS[rumor++ % RUMORS.length] + '"') }); btns.push({ label: 'Leave', fn: closeDlg });
+  dlg(N, (msg || 'Fresh prices today! They change every day.') + `\n\nCoins: ${INV.coins}  |  Today: Moonherb ${price('herb')}, Sunshroom ${price('mushroom')}, Crystal ${price('crystal')}`, btns);
+}
+function ghostTalk() {
+  const N = 'Mira (ghost)', st = state('mira');
+  if (st === 'none') return dlg(N, "...you can see me? Long ago I lost my locket near the southern pond. It is all I have left. Will you bring it back? Only at night can I be seen.", [{ label: 'I will find it', fn: () => { PROG.q.mira = { s: 'active' }; closeDlg(); toast("Hidden quest discovered: Mira's Locket"); } }, { label: 'Not now', fn: closeDlg }]);
+  if (INV.locket) return dlg(N, 'My locket! Thank you... may the grove bless you.', [{ label: 'Return the locket', fn: () => { INV.locket = 0; complete('mira'); } }]);
+  dlg(N, 'Please find my locket. It lies near the southern pond.', [{ label: 'Leave', fn: closeDlg }]);
+}
+function portalTalk() {
+  if (!PROG.unlocked) return dlg('Sealed portal', `The portal ring is sealed. It answers only to a hero who has completed ${GATE} quests.\nQuests completed: ${PROG.count}/${GATE}`, [{ label: 'Step back', fn: closeDlg }]);
+  const go = (f, i) => () => { closeDlg(); UI.go(f, i); toast(`Floor ${f} / Room ${i}`); }, f = G.roomFloor, i = G.roomIdx;
+  dlg('Tower portal', `Floor ${f}, Room ${i}. Choose a destination:`, [{ label: 'Return to Lyrenvale (1-1)', fn: go(1, 1) }, { label: 'Next room', fn: go(f, i % TOWER.rooms + 1) }, { label: 'Previous room', fn: go(f, (i + TOWER.rooms - 2) % TOWER.rooms + 1) }, { label: 'Next floor', fn: go(Math.min(TOWER.floors, f + 1), 1) }, { label: 'Previous floor', fn: go(Math.max(1, f - 1), 1) }, { label: 'Close', fn: closeDlg }]);
 }
 let near = null;
 G.use('interact', {
   update(dt) {
-    const gaz = G.state === 'play'; near = null; let bd = 1e9;
-    for (const e of VIL.gath) {
-      if (!e.alive) { if (G.t > e.t) { e.alive = true; e.mesh.visible = true; } continue; }
-      e.mesh.rotation.y = G.t * .8 + e.x; e.mesh.position.y = ROOM.height(e.x, e.z) + (e.kind === 'crystal' ? Math.sin(G.t * 2 + e.x) * .12 : 0);
-      const d = Math.hypot(PL.x - e.x, PL.z - e.z); if (gaz && d < 2.4 && d < bd) { bd = d; near = { type: 'g', e }; }
-    }
-    const day = Math.floor(G.t / 120);
+    const play = G.state === 'play'; near = null; let bd = 1e9; const cand = (d, o) => { if (d < bd) { bd = d; near = o; } };
+    for (const e of VIL.gath) { if (!e.alive) { if (G.t > e.t) { e.alive = true; e.mesh.visible = true; } continue; } e.mesh.rotation.y = G.t * .8 + e.x; e.mesh.position.y = ROOM.height(e.x, e.z) + (e.kind === 'crystal' ? Math.sin(G.t * 2 + e.x) * .12 : 0); const d = Math.hypot(PL.x - e.x, PL.z - e.z); if (play && d < 2.4) cand(d, { label: 'Gather ' + GK[e.kind].n, fn: () => { e.alive = false; e.mesh.visible = false; e.t = G.t + 50; INV[e.kind]++; addXp(GK[e.kind].xp); toast('+1 ' + GK[e.kind].n); } }); }
     for (const n of VIL.npcs) {
-      const d = Math.hypot(PL.x - n.x, PL.z - n.z); if (d < 9) n.mesh.rotation.y = Math.atan2(PL.x - n.x, PL.z - n.z);
-      animate(0, n.a.parts); n.mark.visible = n.role === 'elder' && !PROG.active && (['q1', 'q2'].some(id => !PROG.done[id]) || PROG.day !== day);
-      n.mark.position.set(n.x, n.y + 3.6 + Math.sin(G.t * 3) * .2, n.z);
-      if (gaz && d < 3.2 && d < bd + 100) { bd = d - 100; near = { type: 'n', n }; }
+      const d = Math.hypot(PL.x - n.x, PL.z - n.z); if (d < 9 && n.mesh.visible) n.mesh.rotation.y = Math.atan2(PL.x - n.x, PL.z - n.z); animate(0, n.a.parts);
+      const ids = n.role === 'elder' || n.role === 'guard' ? Object.keys(Q).filter(id => Q[id].giver === n.role) : []; n.mark.visible = ids.some(id => avail(id) || isReady(id)); n.mark.position.set(n.x, n.y + 3.6 + Math.sin(G.t * 3) * .2, n.z);
+      if (play && d < 3.2 && n.mesh.visible) cand(d - 100, { label: 'Talk to ' + n.name, fn: () => n.role === 'elder' ? giverTalk('elder', 'Elder Lyra') : n.role === 'guard' ? giverTalk('guard', 'Captain Rowan') : n.role === 'ghost' ? ghostTalk() : merchantTalk() });
     }
-    $('prompt').hidden = !near || G.state !== 'play';
-    if (near) $('prompt').textContent = near.type === 'g' ? '[F] Gather ' + GK[near.e.kind].n : '[F] Talk to ' + near.n.name;
-    if (gaz && near && G.keyPressed('KeyF')) {
-      if (near.type === 'g') { const e = near.e; e.alive = false; e.mesh.visible = false; e.t = G.t + 50; INV[e.kind]++; addXp(GK[e.kind].xp); toast('+1 ' + GK[e.kind].n); }
-      else near.n.role === 'elder' ? elderTalk() : merchantTalk();
-    } else G.keyPressed('KeyF');
+    for (const a of VIL.act) { const l = a.label(); if (a.mesh) a.mesh.visible = l !== null || !!PROG.chests[a.id]; if (play && l !== null && Math.hypot(PL.x - a.x, PL.z - a.z) < a.r && (PL.secret ? a.x > 400 : a.x < 400)) cand(Math.hypot(PL.x - a.x, PL.z - a.z) - 50, { label: l, fn: a.fn }); }
+    if (ROOM.ring) { const rp = ROOM.ring.position, d = Math.hypot(PL.x - rp.x, PL.z - rp.z), ok = PROG.unlocked; ROOM.ring.material.color.setHex(ok ? 0x7ad8ff : 0x9a7070); ROOM.ring.material.emissive.setHex(ok ? 0x4ab0ff : 0x401010); if (play && d < 3.2) cand(d - 50, { label: ok ? 'Use the Tower portal' : `Sealed portal (${PROG.count}/${GATE} quests)`, fn: portalTalk }); }
+    for (const id of ['tower', 'cave']) { const q = Q[id], b = VIL.beacons[q.at]; if (b) b.visible = state(id) === 'active' && !PROG.q[id].reached; if (state(id) === 'active' && !PROG.q[id].reached && ROOM.village) { const P = POI[q.at]; if (Math.hypot(PL.x - P.x, PL.z - P.z) < 9) { PROG.q[id].reached = true; toast(`Discovered: ${q.label}. Return to Elder Lyra.`); } } }
+    $('prompt').hidden = !near || G.state !== 'play'; if (near) $('prompt').textContent = '[F] ' + near.label;
+    if (play && G.keyPressed('KeyF')) { if (near) near.fn(); } else if (!play) G.keyPressed('KeyF');
     if (G.state === 'play' || G.state === 'dialog') {
       $('inv').hidden = $('quest').hidden = false;
-      $('inv').textContent = `Lv ${PROG.lvl}   XP ${PROG.xp}/${PROG.lvl * 30}\nCoins ${INV.coins}   Salves ${INV.salve}\nMoonherb ${INV.herb}  Sunshroom ${INV.mushroom}  Crystal ${INV.crystal}\nKarma ${PROG.karma}   Village rep ${PROG.rep}`;
-      const a = PROG.active; $('quest').textContent = a ? 'QUEST: ' + QUESTS[a].title + '\n' + need(QUESTS[a]) : 'No active quest.\nTalk to Elder Lyra.';
+      const keyItems = ['heart', 'charm', 'blade', 'key', 'letter', 'locket'].filter(k => INV[k]).map(k => ITEMTXT[k]).join(', ');
+      $('inv').textContent = `${HERO.name}   Lv ${PROG.lvl}   XP ${PROG.xp}/${PROG.lvl * 30}\nHP ${Math.ceil(PL.hp)}/${PL.maxhp}   Coins ${INV.coins}   Salves ${INV.salve}\nMoonherb ${INV.herb}  Sunshroom ${INV.mushroom}  Crystal ${INV.crystal}\nKarma ${PROG.karma}   Village rep ${PROG.rep}\nQuests done ${PROG.count}/${GATE}  Portal: ${PROG.unlocked ? 'OPEN' : 'sealed'}` + (keyItems ? '\nItems: ' + keyItems : '');
+      const act = Object.keys(Q).filter(id => state(id) === 'active'); $('quest').textContent = act.length ? 'QUESTS\n' + act.map(id => (isReady(id) ? '[DONE] ' : '- ') + Q[id].t + ': ' + (isReady(id) ? 'report back' : prog(id))).join('\n') : 'No active quests.\nTalk to Elder Lyra and Captain Rowan.';
     }
   }
 });
 // STAGE 1 / ui: character creator (race, class, appearance) and HUD. All text is English.
 const UI = {};
+const PRESETS = [
+  { name: 'Kaito', race: 'human', cls: 'warrior', gender: 'm', hs: 4, hair: '#2a2a3a', eyes: '#ff9a3a', skin: '#f6cfae', outfit: '#c03a3a', h: 1.02, b: 1.1 },
+  { name: 'Sakura', race: 'human', cls: 'mage', gender: 'f', hs: 1, hair: '#ff7ab8', eyes: '#b070ff', skin: '#ffd9c0', outfit: '#7a3ae0', h: 1, b: .95 },
+  { name: 'Ren', race: 'elf', cls: 'archer', gender: 'm', hs: 2, hair: '#e8f0e0', eyes: '#5affc8', skin: '#fde0c8', outfit: '#2f8a4a', h: 1.08, b: .9 },
+  { name: 'Yuki', race: 'dark_elf', cls: 'assassin', gender: 'f', hs: 2, hair: '#a8c8ff', eyes: '#ff4a6a', skin: '#c8b0e0', outfit: '#2a2a40', h: .98, b: .9 },
+  { name: 'Aria', race: 'human', cls: 'paladin', gender: 'f', hs: 3, hair: '#ffe08a', eyes: '#5ad0ff', skin: '#ffe3cf', outfit: '#e8e8f8', h: 1.04, b: 1.05 },
+  { name: 'Dante', race: 'demon', cls: 'warrior', gender: 'm', hs: 4, hair: '#ff4a6a', eyes: '#ffd86a', skin: '#e8a0a0', outfit: '#3a1a4a', h: 1.1, b: 1.15 },
+  { name: 'Fenn', race: 'beastkin', cls: 'druid', gender: 'f', hs: 5, hair: '#c88a4a', eyes: '#b8ff6a', skin: '#f4d0b0', outfit: '#5a9a3a', h: .95, b: 1 },
+  { name: 'Gorim', race: 'dwarf', cls: 'engineer', gender: 'm', hs: 0, hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#c89a3a', h: .88, b: 1.25 },
+];
 const $ = id => document.getElementById(id);
 UI.sel = (id, label, items, key) => `<label>${label}<select id="${id}">${items.map(i => `<option value="${i.id}" ${i.locked ? 'disabled' : ''}>${i.name}${i.locked ? ' [LOCKED: ' + i.locked + ']' : ''}</option>`).join('')}</select></label>`;
 UI.buildCreator = () => {
-  const hs = ['Short', 'Twin tails', 'Ponytail', 'Long'].map((n, i) => ({ id: i, name: n }));
-  $('creator').innerHTML = `<h2>CREATE YOUR HERO</h2>
+  const hs = ['Short', 'Twin tails', 'Ponytail', 'Long', 'Spiky', 'Bob'].map((n, i) => ({ id: i, name: n }));
+  $('creator').innerHTML = `<h2>CHOOSE YOUR HERO</h2><div id="presets">${PRESETS.map((p, i) => `<button data-i="${i}">${p.name}<small>${CLASSES.find(c => c.id === p.cls).name}</small></button>`).join('')}</div>
   <label>Name<input id="cName" value="${HERO.name}" maxlength="16"></label>
   ${UI.sel('cRace', 'Race', RACES)}${UI.sel('cCls', 'Class', CLASSES)}
   <label>Body<select id="cGender"><option value="f">Feminine</option><option value="m">Masculine</option></select></label>
@@ -473,12 +734,14 @@ UI.buildCreator = () => {
     $('cInfo').textContent = Object.entries(s).map(([k, v]) => k + ' ' + v).join('  ') + '\nRace passive: ' + r.passive + '\nWeakness: ' + r.weak + '\nStarting skill: ' + c.skill + ' - ' + c.desc;
     HERO.rebuild();
   };
-  $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd)); upd();
+  $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd));
+  $('presets').querySelectorAll('button').forEach(b => b.onclick = () => { const p = PRESETS[+b.dataset.i]; const set = (id, v) => { $(id).value = v; }; set('cName', p.name); set('cRace', p.race); set('cCls', p.cls); set('cGender', p.gender); set('cHs', p.hs); set('cHair', p.hair); set('cEyes', p.eyes); set('cSkin', p.skin); set('cOut', p.outfit); set('cH', p.h); set('cB', p.b); upd(); });
+  $('presets').querySelector('button').click();
   $('enter').onclick = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; PL.reset(); $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; };
 };
 UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); };
 G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `Floor ${d.floor} / Room ${d.idx}  -  ${d.title || B.n}`; $('rinfo').textContent = `${d.types.join(' + ')}  |  Danger ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  BOSS' : ''); };
-UI.hud = () => { $('hpf').style.width = PL.hp + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / 120) % 1; $('clock').textContent = 'Day ' + (1 + Math.floor(G.t / 120)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
+UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = 'Day ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });
 // STAGE 1 / shell: start panel, PLAY / RECORD / EXPORT PNG FRAMES, fps badge
 let rec = null, dirHandle = null, exporting = false, fpsN = 0, fpsT = performance.now(), last = 0, acc = 0;

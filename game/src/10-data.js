@@ -59,3 +59,7 @@ TOWER.room = (floor, idx) => {
   if (floor === 1 && idx === 1) return { floor, idx, seed: h, biome: 0, types: ['NPC Settlement', 'Trade Town'], danger: 1, boss: false, secret: false, village: true, title: 'Elven Village of Lyrenvale' };
   return { floor, idx, seed: h, biome, types: [...new Set(types)], danger: Math.min(10, 1 + Math.floor(floor / 11 + r() * 2 + (boss ? 3 : 0))), boss, secret };
 };
+
+const ELEM = { warrior: 'none', mage: 'fire', archer: 'air', assassin: 'dark', paladin: 'light', necromancer: 'dark', summoner: 'spirit', alchemist: 'poison', engineer: 'lightning', druid: 'nature' };
+const RANGED = { mage: 1, archer: 1, necromancer: 1, summoner: 1, alchemist: 1, engineer: 1, druid: 1 };
+const MAIN = { warrior: 'STR', paladin: 'STR', assassin: 'DEX', archer: 'DEX' };

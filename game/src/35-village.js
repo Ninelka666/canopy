@@ -1,5 +1,7 @@
 // STAGE 2 / village: terraced elven village (A-frame houses, stairs, big leafy trees, banners, market), gatherables, NPCs
-const VIL = { npcs: [], gath: [] };
+const VIL = { npcs: [], gath: [], act: [], anim: [], beacons: {} };
+const POI = { camp: { x: 110, z: 10, r: 17 }, ruins: { x: -115, z: 15, r: 19 }, tower: { x: 70, z: -100, r: 10 }, tree: { x: -60, z: -110, r: 12 }, cave: { x: 150, z: -120, r: 12 }, arena: { x: 0, z: -175, r: 21 }, pond: { x: 40, z: 75, r: 15 } };
+VIL.layout = def => { ROOM.pois = def.village ? Object.values(POI) : []; };
 const GK = { herb: { n: 'Moonherb', c: 0xb070ff, xp: 6, price: 3 }, mushroom: { n: 'Sunshroom', c: 0xff8a3a, xp: 8, price: 5 }, crystal: { n: 'Aether Crystal', c: 0x5ad0ff, xp: 14, price: 12 } };
 const T = (c, o) => R.toon(c, o), M = (geo, c, o = 0) => R.mesh(geo, c, o);
 function box(w, h, d, c, o = .02) { return M(new THREE.BoxGeometry(w, h, d), c, o); }
@@ -53,7 +55,7 @@ VIL.npc = (g, name, role, x, z, app) => {
   ROOM.colliders.push({ x, z, r: .7 }); return { name, role, x, z, y, a, mesh: m, tag, mark };
 };
 VIL.build = (def, g, rnd) => {
-  VIL.npcs = []; VIL.gath = []; const r = G.rngFrom(def.seed ^ 0x5bd1);
+  VIL.npcs = []; VIL.gath = []; VIL.act = []; VIL.anim = []; VIL.beacons = {}; const r = G.rngFrom(def.seed ^ 0x5bd1);
   if (def.village) {
     VIL.stairs(g);
     for (const [x, z, s, yaw, t] of [[-17, -2, 1.1, .35, 0], [18, -4, 1, -.4, 0], [-16, -19, 1.05, .2, 1], [17, -18, 1.1, -.3, 0], [-14, -35, 1.15, .3, 0], [15, -34, 1, -.25, 1], [-20, -52, 1.2, .4, 1], [0, -56, 1.5, 0, 1], [20, -51, 1.1, -.4, 0]]) g.add(VIL.house(x, z, s, yaw, t));
@@ -68,14 +70,70 @@ VIL.build = (def, g, rnd) => {
     const bu = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), T(0x2f8a46), 90); k = 0;
     for (let i = 0; i < 90; i++) { const x = (r() - .5) * 90, z = 16 - r() * 90; if (Math.abs(x) < 5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; const s = .6 + r() * .9; m.compose(new THREE.Vector3(x, ROOM.height(x, z) + s * .45, z), new THREE.Quaternion(), new THREE.Vector3(s * 1.2, s * .8, s * 1.2)); bu.setMatrixAt(k++, m); }
     bu.count = k; bu.castShadow = true; g.add(bu);
+    VIL.pois(g, r);
+    VIL.npcs.push(VIL.npc(g, 'Captain Rowan', 'guard', 8, 12, { race: 'human', cls: 'warrior', gender: 'm', hairStyle: 4, hair: '#3a3a4a', eyes: '#ff9a3a', skin: '#f0c8a8', outfit: '#4a6ac8', build: 1.15 }));
     VIL.npcs.push(VIL.npc(g, 'Elder Lyra', 'elder', -7, -3, { race: 'elf', hair: '#e8f0ff', eyes: '#7affc8', skin: '#ffe0c8', outfit: '#2fa88e', hairStyle: 3, gender: 'f' }));
     VIL.npcs.push(VIL.npc(g, 'Merchant Tobin', 'merchant', 9, -15.2, { race: 'dwarf', hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#d84a6a', hairStyle: 0, gender: 'm', height: .92, build: 1.2 }));
   }
   // gatherables: scattered by seed so every room has something to collect
-  const n = def.village ? 34 : 26, W = def.village ? [[-40, 40], [-65, 20]] : [[-ROOM.size * .8, ROOM.size * .8], [-ROOM.size * .8, ROOM.size * .8]];
+  const n = def.village ? 80 : 26, W = def.village ? [[-120, 120], [-170, 150]] : [[-ROOM.size * .8, ROOM.size * .8], [-ROOM.size * .8, ROOM.size * .8]];
   for (let i = 0; i < n; i++) {
     const x = W[0][0] + r() * (W[0][1] - W[0][0]), z = W[1][0] + r() * (W[1][1] - W[1][0]); if (Math.hypot(x, z) < 6 || Math.abs(x) < 4 && def.village) continue;
-    if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue;
+    if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2) || ROOM.pois.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 2)) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue;
     const q = r(), kind = q < .45 ? 'herb' : q < .8 ? 'mushroom' : 'crystal', e = VIL.gather(kind, x, z); g.add(e.mesh); VIL.gath.push(e);
   }
 };
+
+const glow = (c, geo) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c }));
+VIL.sparkle = (g, x, y, z, c, n = 5) => { for (let i = 0; i < n; i++) { const s = glow(c, new THREE.SphereGeometry(.07, 6, 6)); g.add(s); VIL.anim.push(t => s.position.set(x + Math.cos(t * 1.3 + i * 2) * .7, y + .6 + Math.sin(t * 2 + i) * .5 + i * .12, z + Math.sin(t * 1.1 + i * 2) * .7)); } };
+VIL.chest = (g, x, z, id) => {
+  const c = new THREE.Group(), y = ROOM.height(x, z); c.position.set(x, y, z); c.rotation.y = (x * 7 % 6);
+  const b = box(1.1, .6, .75, 0x8a5a2a), lid = M(new THREE.CylinderGeometry(.375, .375, 1.1, 10, 1, false, 0, Math.PI), 0x9a6a30, .02), lk = box(.16, .2, .08, 0xffd86a, .01); b.position.y = .3; lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; lid.position.y = .6; lk.position.set(0, .55, .4); c.add(b, lid, lk); g.add(c); VIL.sparkle(g, x, y, z, 0xffe080, 4);
+  VIL.act.push({ x, z, r: 2.3, id, label: () => PROG.chests && PROG.chests[id] ? null : 'Open hidden chest', fn: () => QUEST.openChest(id), mesh: c });
+};
+VIL.pois = (g, r) => {
+  const P = POI, flat = (x, z) => ROOM.height(x, z);
+  // goblin camp
+  { const c = P.camp, y = flat(c.x, c.z);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + .4, x = c.x + Math.cos(a) * 11, z = c.z + Math.sin(a) * 11, t = M(new THREE.ConeGeometry(2.3, 3.4, 6), [0xb86a3a, 0xa04a3a][i % 2], .03); t.position.set(x, flat(x, z) + 1.7, z); t.rotation.y = a; g.add(t); ROOM.colliders.push({ x, z, r: 2 }); }
+    const f = M(new THREE.ConeGeometry(.6, 1.4, 6), 0xff8a2a, 0); f.material = new THREE.MeshBasicMaterial({ color: 0xffa040 }); f.position.set(c.x, y + .9, c.z); g.add(f); for (let i = 0; i < 4; i++) { const l = M(new THREE.CylinderGeometry(.15, .15, 1.6, 6), 0x5a3a20, .01); l.position.set(c.x + Math.cos(i * 1.57) * .6, y + .2, c.z + Math.sin(i * 1.57) * .6); l.rotation.set(Math.sin(i * 1.57) * 1.2, 0, -Math.cos(i * 1.57) * 1.2); g.add(l); }
+    const pl = new THREE.PointLight(0xff8a3a, 1.6, 40); pl.position.set(c.x, y + 2, c.z); g.add(pl); VIL.anim.push(t => { f.scale.set(1 + Math.sin(t * 12) * .1, 1 + Math.sin(t * 9) * .2, 1); pl.intensity = 1.4 + Math.sin(t * 11) * .3; });
+    for (let i = 0; i < 4; i++) { const b = box(1.1, 1.1, 1.1, [0x8a5a2a, 0xa04a3a, 0x6a8a3a, 0x8a5a2a][i]); b.position.set(c.x + 4 + i * .3, y + .55 + i * 1.1, c.z - 3); b.rotation.y = i; g.add(b); }
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28, x = c.x + Math.cos(a) * 14.5, z = c.z + Math.sin(a) * 14.5; if (i % 5 === 0) continue; const p = M(new THREE.ConeGeometry(.2, 2.4, 5), 0x7a5238, .01); p.position.set(x, flat(x, z) + 1.2, z); g.add(p); } }
+  // ruins + secret slab
+  { const c = P.ruins, y = flat(c.x, c.z), fl = M(new THREE.CylinderGeometry(15, 15, .3, 24), 0x9a9a90, 0); fl.position.set(c.x, y + .05, c.z); fl.receiveShadow = true; g.add(fl);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, x = c.x + Math.cos(a) * 13, z = c.z + Math.sin(a) * 13, h = 2 + (i * 37 % 5), p = M(new THREE.CylinderGeometry(.7, .8, h, 8), 0xb8b8a8, .03); p.position.set(x, y + h / 2, z); p.rotation.z = (i % 3 - 1) * .08; g.add(p); ROOM.colliders.push({ x, z, r: .9 }); const cap = box(1.6, .4, 1.6, 0xc8c8b8, .02); cap.position.set(x, y + h + .1, z); if (i % 2) cap.visible = false; g.add(cap); }
+    const al = box(3, 1.2, 1.6, 0xa8a898); al.position.set(c.x, y + .6, c.z); g.add(al); ROOM.colliders.push({ x: c.x, z: c.z, r: 1.8 });
+    const sx = c.x - 9, sz = c.z + 8, slab = box(3.2, 4, .6, 0x6a6a80); slab.position.set(sx, flat(sx, sz) + 2, sz); slab.rotation.y = .6; g.add(slab); const rn = glow(0xb070ff, new THREE.PlaneGeometry(1.6, 2.6)); rn.position.set(0, 0, .32); slab.add(rn); VIL.anim.push(t => rn.material.color.setRGB(.5 + Math.sin(t * 2) * .2, .25, .9)); ROOM.colliders.push({ x: sx, z: sz, r: 1.6 });
+    VIL.act.push({ x: sx, z: sz, r: 3.5, label: () => INV.key ? 'Insert the Old Key into the slab' : 'Examine the glowing slab', fn: () => QUEST.slab() }); }
+  // watchtower (reach goal)
+  { const c = P.tower, y = flat(c.x, c.z), tw = M(new THREE.CylinderGeometry(2.6, 3.2, 14, 10), 0xb0aca0, .03); tw.position.set(c.x, y + 7, c.z); g.add(tw); const rf = M(new THREE.ConeGeometry(4, 4, 10), 0xc03a3a, .03); rf.position.set(c.x, y + 16, c.z); g.add(rf); const bal = M(new THREE.CylinderGeometry(3.6, 3.6, .5, 10), 0x7a5238, .02); bal.position.set(c.x, y + 14, c.z); g.add(bal); ROOM.colliders.push({ x: c.x, z: c.z, r: 3.3 }); VIL.banner && g.add(VIL.banner(c.x + 5, c.z + 4, 0xc03a3a)); }
+  // old tree with hollow (secret key)
+  { const c = P.tree, tr = VIL.tree(c.x, c.z, 4.2, r); g.add(tr); const y = flat(c.x, c.z), h = glow(0x8affd8, new THREE.CircleGeometry(.9, 16)); h.scale.y = 1.6; h.position.set(c.x, y + 2.2, c.z + 3.9); g.add(h); VIL.anim.push(t => h.material.color.setRGB(.4 + Math.sin(t * 2) * .15, 1, .8)); VIL.sparkle(g, c.x, y + 1, c.z + 4.6, 0x8affd8, 6);
+    VIL.act.push({ x: c.x, z: c.z + 4.6, r: 3.2, label: () => INV.key ? null : 'Examine the glowing hollow', fn: () => QUEST.hollow() }); }
+  // cave (reach goal)
+  { const c = P.cave, y = flat(c.x, c.z); for (let i = 0; i < 11; i++) { const a = -2.6 + i * .52, x = c.x + Math.sin(a) * 7, z = c.z - Math.cos(a) * 7, s = 3 + (i * 13 % 3), m = M(new THREE.DodecahedronGeometry(s, 0), [0x6a6a78, 0x5a5a68, 0x7a7a88][i % 3], .03); m.position.set(x, y + s * .8, z); m.rotation.set(i, i * 2, 0); g.add(m); ROOM.colliders.push({ x, z, r: s * .85 }); }
+    const top = M(new THREE.DodecahedronGeometry(6, 0), 0x5a5a68, .03); top.position.set(c.x, y + 7.5, c.z - 3); top.scale.set(1.3, .8, 1); g.add(top); const dk = glow(0x050510, new THREE.CircleGeometry(3, 16)); dk.position.set(c.x, y + 2.5, c.z - 2); g.add(dk);
+    for (let i = 0; i < 6; i++) { const cr = M(new THREE.OctahedronGeometry(.6), 0x5ad0ff, .02); cr.scale.y = 2; cr.material.emissive = new THREE.Color(0x3a90ff); cr.position.set(c.x + (i - 2.5) * 1.4, y + .8, c.z + 4 + (i % 2) * 1.5); g.add(cr); } const pl = new THREE.PointLight(0x5ad0ff, 1.2, 25); pl.position.set(c.x, y + 3, c.z + 3); g.add(pl); }
+  // boss arena
+  { const c = P.arena, y = flat(c.x, c.z), fl = M(new THREE.CylinderGeometry(17, 17, .4, 28), 0x8a9a7a, 0); fl.position.set(c.x, y + .05, c.z); fl.receiveShadow = true; g.add(fl); const rn = glow(0x6aff9a, new THREE.TorusGeometry(12, .12, 6, 40)); rn.rotation.x = Math.PI / 2; rn.position.set(c.x, y + .4, c.z); g.add(rn); VIL.anim.push(t => rn.material.color.setRGB(.2, .6 + Math.sin(t * 2) * .3, .4));
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, x = c.x + Math.cos(a) * 17, z = c.z + Math.sin(a) * 17, s = box(1.6, 6 + i % 3, 1.6, 0x8a8a98, .03); s.position.set(x, flat(x, z) + 3.2, z); g.add(s); const mo = box(1.7, .4, 1.7, 0x4fb256, .01); mo.position.set(x, flat(x, z) + 6.3 + i % 3, z); g.add(mo); ROOM.colliders.push({ x, z, r: 1.2 }); } }
+  // pond + hidden chest
+  { const c = P.pond, y = flat(c.x, c.z), w = new THREE.Mesh(new THREE.CircleGeometry(9, 28), new THREE.MeshToonMaterial({ color: 0x4ab0e8, transparent: true, opacity: .8, gradientMap: R.toonGrad })); w.rotation.x = -Math.PI / 2; w.position.set(c.x, y + .12, c.z); g.add(w); VIL.anim.push(t => w.material.opacity = .72 + Math.sin(t * 1.5) * .06);
+    for (let i = 0; i < 7; i++) { const lp = M(new THREE.CylinderGeometry(.6, .6, .05, 10), 0x4fc060, 0); lp.position.set(c.x + Math.cos(i * 2.3) * 5, y + .16, c.z + Math.sin(i * 2.3) * 5); g.add(lp); } }
+  VIL.chest(g, 84, -116, 'tower'); VIL.chest(g, 49, 84, 'pond'); VIL.chest(g, -133, 33, 'ruins');
+  // Mira's locket (visible only during the hidden quest)
+  { const x = 34, z = 64, y = flat(x, z), l = glow(0xffe0f8, new THREE.OctahedronGeometry(.35)); l.position.set(x, y + .9, z); g.add(l); VIL.anim.push(t => { l.visible = !!(PROG.q.mira && PROG.q.mira.s === 'active' && !INV.locket); l.rotation.y = t * 2; });
+    VIL.act.push({ x, z, r: 2.4, label: () => PROG.q.mira && PROG.q.mira.s === 'active' && !INV.locket ? "Pick up Mira's Locket" : null, fn: () => { INV.locket = 1; toast("You found Mira's Locket. Return it at night."); } }); }
+  // Mira the ghost (night only)
+  { const n = VIL.npc(g, 'Mira', 'ghost', -106, 4, { race: 'human', hair: '#cfe8ff', eyes: '#9ad8ff', skin: '#e8f4ff', outfit: '#9ac0ff', hairStyle: 3, height: .8 }); n.mesh.traverse(o => { if (o.isMesh && o.material.isMeshToonMaterial) { o.material.transparent = true; o.material.opacity = .55; } }); VIL.npcs.push(n); n.night = 1; }
+  // secret room (far away from the map, reachable only through the slab)
+  { const sx = 500, y = -60, fl = box(34, 1, 34, 0x2a2040, 0); fl.position.set(sx, y - .5, 0); g.add(fl); for (const [x, z] of [[-10, -10], [10, -10], [-10, 10], [10, 10]]) { const p = M(new THREE.CylinderGeometry(.8, .9, 9, 8), 0x4a3a70, .03); p.position.set(sx + x, y + 4.5, z); g.add(p); const o = glow(0xb070ff, new THREE.SphereGeometry(.45, 10, 8)); o.position.set(sx + x, y + 9.4, z); g.add(o); }
+    const pl = new THREE.PointLight(0xb070ff, 2.2, 60); pl.position.set(sx, y + 7, 0); g.add(pl); const ring = glow(0x8a5aff, new THREE.TorusGeometry(4, .1, 6, 40)); ring.rotation.x = Math.PI / 2; ring.position.set(sx, y + .1, 0); g.add(ring); VIL.chest(g, sx, -3, 'secret');
+    VIL.act.pop(); const c = g.children[g.children.length - 1];
+    VIL.act.push({ x: sx, z: -3, r: 2.4, label: () => INV.blade ? null : 'Open the ancient chest', fn: () => QUEST.secretChest() }); VIL.act.push({ x: sx, z: 11, r: 2.6, label: () => 'Leave the secret room', fn: () => { PL.x = -122; PL.z = 22; PL.secret = 0; toast('You return to the ruins.'); } }); const ex = glow(0xffffff, new THREE.TorusGeometry(1.4, .08, 6, 24)); ex.position.set(sx, y + 1.6, 11); g.add(ex); }
+  // quest beacons
+  for (const k of ['tower', 'cave']) { const b = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 70, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe080, transparent: true, opacity: .35, side: THREE.DoubleSide, depthWrite: false })); b.position.set(P[k].x, flat(P[k].x, P[k].z) + 35, P[k].z); b.visible = false; g.add(b); VIL.beacons[k] = b; }
+  // quest ring portal for non-village rooms handled by interact
+};
+G.use('village', { update() { for (const f of VIL.anim) f(G.t); for (const n of VIL.npcs) if (n.night) { n.mesh.visible = n.tag.visible = G.isNight(); } } });

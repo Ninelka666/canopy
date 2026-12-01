@@ -9,5 +9,6 @@ addEventListener('keyup', e => { G.keys[e.code] = false; });
 addEventListener('mousemove', e => { if (G.drag && G.state !== 'menu') G.camYaw -= e.movementX * .005, G.camPitch = Math.max(.1, Math.min(1.2, G.camPitch + e.movementY * .004)); });
 addEventListener('mousedown', e => { if (e.target.id === 'c' || e.target.tagName === 'CANVAS') G.drag = 1; });
 addEventListener('mouseup', () => { G.drag = 0; });
+G.DAY = 60; G.isNight = () => Math.sin(((G.t / G.DAY) % 1) * Math.PI * 2) < -.15;
 G.camYaw = 0; G.camPitch = .45; G.camDist = 7;
 G.update = () => { for (const m of G.modules) m.update && m.update(DT); G.t += DT; G.frame++; };
