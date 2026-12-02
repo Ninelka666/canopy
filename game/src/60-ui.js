@@ -11,23 +11,23 @@ const PRESETS = [
   { name: 'Gorim', race: 'dwarf', cls: 'engineer', gender: 'm', hs: 0, hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#c89a3a', h: .88, b: 1.25 },
 ];
 const $ = id => document.getElementById(id);
-UI.sel = (id, label, items, key) => `<label>${label}<select id="${id}">${items.map(i => `<option value="${i.id}" ${i.locked ? 'disabled' : ''}>${i.name}${i.locked ? ' [LOCKED: ' + i.locked + ']' : ''}</option>`).join('')}</select></label>`;
+UI.sel = (id, label, items, key) => `<label>${tr(label)}<select id="${id}">${items.map(i => `<option value="${i.id}" ${i.locked ? 'disabled' : ''}>${i.name}${i.locked ? ' [' + tr('LOCKED') + ': ' + i.locked + ']' : ''}</option>`).join('')}</select></label>`;
 UI.buildCreator = () => {
-  const hs = ['Short', 'Twin tails', 'Ponytail', 'Long', 'Spiky', 'Bob'].map((n, i) => ({ id: i, name: n }));
-  $('creator').innerHTML = `<h2>CHOOSE YOUR HERO</h2><div id="presets">${PRESETS.map((p, i) => `<button data-i="${i}">${p.name}<small>${CLASSES.find(c => c.id === p.cls).name}</small></button>`).join('')}</div>
-  <label>Name<input id="cName" value="${HERO.name}" maxlength="16"></label>
+  const hs = ['Short', 'Twin tails', 'Ponytail', 'Long', 'Spiky', 'Bob'].map((n, i) => ({ id: i, name: tr(n) }));
+  $('creator').innerHTML = `<h2>${tr('CHOOSE YOUR HERO')}</h2><div id="presets">${PRESETS.map((p, i) => `<button data-i="${i}">${p.name}<small>${CLASSES.find(c => c.id === p.cls).name}</small></button>`).join('')}</div>
+  <label>${tr('Name')}<input id="cName" value="${HERO.name}" maxlength="16"></label>
   ${UI.sel('cRace', 'Race', RACES)}${UI.sel('cCls', 'Class', CLASSES)}
-  <label>Body<select id="cGender"><option value="f">Feminine</option><option value="m">Masculine</option></select></label>
+  <label>${tr('Body')}<select id="cGender"><option value="f">${tr('Feminine')}</option><option value="m">${tr('Masculine')}</option></select></label>
   ${UI.sel('cHs', 'Hairstyle', hs)}
-  <div class="row"><label>Hair<input type="color" id="cHair" value="${HERO.hair}"></label><label>Eyes<input type="color" id="cEyes" value="${HERO.eyes}"></label><label>Skin<input type="color" id="cSkin" value="${HERO.skin}"></label><label>Outfit<input type="color" id="cOut" value="${HERO.outfit}"></label></div>
-  <label>Height<input type="range" id="cH" min=".85" max="1.2" step=".01" value="1"></label>
-  <label>Build<input type="range" id="cB" min=".8" max="1.3" step=".01" value="1"></label>
-  <label><input type="checkbox" id="cAcc" checked> Accessory</label>
-  <pre id="cInfo"></pre><button id="enter">ENTER THE TOWER</button>`;
+  <div class="row"><label>${tr('Hair')}<input type="color" id="cHair" value="${HERO.hair}"></label><label>${tr('Eyes')}<input type="color" id="cEyes" value="${HERO.eyes}"></label><label>${tr('Skin')}<input type="color" id="cSkin" value="${HERO.skin}"></label><label>${tr('Outfit')}<input type="color" id="cOut" value="${HERO.outfit}"></label></div>
+  <label>${tr('Height')}<input type="range" id="cH" min=".85" max="1.2" step=".01" value="1"></label>
+  <label>${tr('Build')}<input type="range" id="cB" min=".8" max="1.3" step=".01" value="1"></label>
+  <label><input type="checkbox" id="cAcc" checked> ${tr('Accessory')}</label>
+  <pre id="cInfo"></pre><button id="enter">${tr('ENTER THE TOWER')}</button>`;
   const upd = () => {
     Object.assign(HERO, { name: $('cName').value, race: $('cRace').value, cls: $('cCls').value, gender: $('cGender').value, hairStyle: +$('cHs').value, hair: $('cHair').value, eyes: $('cEyes').value, skin: $('cSkin').value, outfit: $('cOut').value, height: +$('cH').value, build: +$('cB').value, acc: $('cAcc').checked ? 1 : 0 });
     const r = RACES.find(x => x.id === HERO.race), c = CLASSES.find(x => x.id === HERO.cls), s = HERO.stats();
-    $('cInfo').textContent = Object.entries(s).map(([k, v]) => k + ' ' + v).join('  ') + '\nRace passive: ' + r.passive + '\nWeakness: ' + r.weak + '\nStarting skill: ' + c.skill + ' - ' + c.desc;
+    $('cInfo').textContent = Object.entries(s).map(([k, v]) => tr(k) + ' ' + v).join('  ') + '\n' + tr('Race passive') + ': ' + r.passive + '\n' + tr('Weakness') + ': ' + r.weak + '\n' + tr('Starting skill') + ': ' + c.skill + ' - ' + c.desc;
     HERO.rebuild();
   };
   $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd));
@@ -36,6 +36,6 @@ UI.buildCreator = () => {
   $('enter').onclick = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; PL.reset(); $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; };
 };
 UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); };
-G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `Floor ${d.floor} / Room ${d.idx}  -  ${d.title || B.n}`; $('rinfo').textContent = `${d.types.join(' + ')}  |  Danger ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  BOSS' : ''); };
-UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = 'Day ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
+G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `${tr('Floor')} ${d.floor} / ${tr('Room')} ${d.idx}  -  ${d.title ? tr(d.title) : B.n}`; $('rinfo').textContent = `${d.types.map(tr).join(' + ')}  |  ${tr('Danger')} ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  ' + tr('BOSS') : ''); };
+UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = tr('Day') + ' ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });

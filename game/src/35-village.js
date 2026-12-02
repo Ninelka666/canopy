@@ -56,7 +56,7 @@ VIL.gather = (id, x, z) => {
 VIL.tag = (text, col = '#ffffff') => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'); x.font = 'bold 30px system-ui'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#1a1030'; x.strokeText(text, 128, 42); x.fillStyle = col; x.fillText(text, 128, 42); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); s.scale.set(3.2, .8, 1); s.renderOrder = 20; return s; };
 VIL.npc = (g, name, role, x, z, app) => {
   const a = Object.assign({ gender: 'f', hairStyle: 2, height: 1, build: 1, acc: 0, parts: {} }, app), m = HERO.build3d(a), y = ROOM.height(x, z); m.position.set(x, y, z); g.add(m);
-  const tag = VIL.tag(name, '#ffffff'); tag.position.set(x, y + 2.9 * a.height, z); g.add(tag);
+  name = tr(name); const tag = VIL.tag(name, '#ffffff'); tag.position.set(x, y + 2.9 * a.height, z); g.add(tag);
   const mark = VIL.tag('!', '#ffd86a'); mark.scale.set(1.2, 1.2, 1); g.add(mark);
   ROOM.colliders.push({ x, z, r: .7 }); return { name, role, x, z, y, a, mesh: m, tag, mark };
 };
@@ -76,9 +76,11 @@ VIL.build = (def, g, rnd) => {
     for (let i = 0; i < 110; i++) { const x = (r() - .5) * 90, z = 16 - r() * 90; if (Math.abs(x) < 5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; const s = .8 + r() * 1.0; FOL.crown(x, ROOM.height(x, z) + s * .7, z, s * 1.3, r, [[0x2a7a42, 0x6ac050], [0x3a8a46, 0x8ad45a]][i % 2], 16); }
     VIL.pois(g, r);
     VIL.npcs.push(VIL.npc(g, 'Captain Rowan', 'guard', 8, 12, { race: 'human', cls: 'warrior', gender: 'm', hairStyle: 4, hair: '#3a3a4a', eyes: '#ff9a3a', skin: '#f0c8a8', outfit: '#4a6ac8', build: 1.15 }));
+    for (const [nm, role, x, z, app] of [['Baker Mina', 'baker', -12, 9, { race: 'human', gender: 'f', hair: '#c88a4a', eyes: '#6a4a2a', skin: '#ffe0c8', outfit: '#f0a0c0', hairStyle: 2 }], ['Smith Gorn', 'smith', 16, 3, { race: 'dwarf', gender: 'm', hair: '#8a4a2a', eyes: '#4a3a2a', skin: '#e8b890', outfit: '#6a6a7a', hairStyle: 0, height: .9, build: 1.3, cls: 'engineer' }], ['Fisher Olav', 'fisher', 50, 68, { race: 'human', gender: 'm', hair: '#8a8a98', eyes: '#4a6a8a', skin: '#e8c0a0', outfit: '#3a7aa0', hairStyle: 0, build: 1.1 }], ['Herbalist Faye', 'herbalist', -17, -14, { race: 'beastkin', gender: 'f', hair: '#7aa84a', eyes: '#ffd040', skin: '#f4d8b8', outfit: '#4a9a5a', hairStyle: 5, cls: 'druid' }], ['Hunter Brann', 'hunter', -8, 22, { race: 'human', gender: 'm', hair: '#5a3a2a', eyes: '#4a6a3a', skin: '#e8b890', outfit: '#6a7a3a', hairStyle: 4, cls: 'archer' }], ['Scholar Edric', 'scholar', -92, 28, { race: 'elf', gender: 'm', hair: '#d8d8e8', eyes: '#7a9aff', skin: '#f6dcc8', outfit: '#5a4a9a', hairStyle: 2, cls: 'mage' }], ['Carpenter Wren', 'carpenter', 21, -13, { race: 'human', gender: 'f', hair: '#3a2a1a', eyes: '#8a5a2a', skin: '#e8b890', outfit: '#b87a3a', hairStyle: 2, build: 1.1 }], ['Pip', 'pip', 3, -5, { race: 'human', gender: 'f', hair: '#ffb84a', eyes: '#5ad0ff', skin: '#ffe0c8', outfit: '#e86a6a', hairStyle: 1, height: .7, build: .9 }]]) VIL.npcs.push(VIL.npc(g, nm, role, x, z, app));
     VIL.npcs.push(VIL.npc(g, 'Elder Lyra', 'elder', -7, -3, { race: 'elf', hair: '#e8f0ff', eyes: '#7affc8', skin: '#ffe0c8', outfit: '#2fa88e', hairStyle: 3, gender: 'f' }));
     VIL.npcs.push(VIL.npc(g, 'Merchant Tobin', 'merchant', 9, -15.2, { race: 'dwarf', hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#d84a6a', hairStyle: 0, gender: 'm', height: .92, build: 1.2 }));
   }
+  else if (def.boss || G.hash(def.seed, 9) % 100 < 40) VIL.gate(g, def);
   // gatherables: every gatherable item has a home zone; each item is guaranteed at least twice, plus rarity-weighted extras
   const ZONES = def.village ? { meadow: () => [(r() - .5) * 200, -25 + r() * 165], forest: () => [(r() - .5) * 220, -170 + r() * 125], rocks: () => { const c = [[150, -120], [70, -100], [-70, -60], [110, -30], [-130, -80]][Math.floor(r() * 5)], a = r() * 6.28, d = 6 + r() * 26; return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d]; }, ruins: () => { const a = r() * 6.28, d = 8 + r() * 24; return [POI.ruins.x + Math.cos(a) * d, POI.ruins.z + Math.sin(a) * d]; }, camp: () => { const a = r() * 6.28, d = 8 + r() * 22; return [POI.camp.x + Math.cos(a) * d, POI.camp.z + Math.sin(a) * d]; }, pond: () => { const a = r() * 6.28, d = 8 + r() * 14; return [POI.pond.x + Math.cos(a) * d, POI.pond.z + Math.sin(a) * d]; } } : { meadow: () => [(r() - .5) * ROOM.size * 1.6, (r() - .5) * ROOM.size * 1.6] };
   const pool = Object.values(ITEMS).filter(i => !['cons', 'gear', 'drop', 'water'].includes(i.cat)).filter(i => ZONES[i.zone] || !def.village), extras = { meadow: 70, forest: 60, rocks: 36, ruins: 14, camp: 12, pond: 0 };
@@ -118,6 +120,8 @@ VIL.pois = (g, r) => {
   { const c = P.cave, y = flat(c.x, c.z); for (let i = 0; i < 11; i++) { const a = -2.6 + i * .52, x = c.x + Math.sin(a) * 7, z = c.z - Math.cos(a) * 7, s = 3 + (i * 13 % 3), m = M(new THREE.DodecahedronGeometry(s, 0), [0x6a6a78, 0x5a5a68, 0x7a7a88][i % 3], .03); m.position.set(x, y + s * .8, z); m.rotation.set(i, i * 2, 0); g.add(m); ROOM.colliders.push({ x, z, r: s * .85 }); }
     const top = M(new THREE.DodecahedronGeometry(6, 0), 0x5a5a68, .03); top.position.set(c.x, y + 7.5, c.z - 3); top.scale.set(1.3, .8, 1); g.add(top); const dk = glow(0x050510, new THREE.CircleGeometry(3, 16)); dk.position.set(c.x, y + 2.5, c.z - 2); g.add(dk);
     for (let i = 0; i < 6; i++) { const cr = M(new THREE.OctahedronGeometry(.6), 0x5ad0ff, .02); cr.scale.y = 2; cr.material.emissive = new THREE.Color(0x3a90ff); cr.position.set(c.x + (i - 2.5) * 1.4, y + .8, c.z + 4 + (i % 2) * 1.5); g.add(cr); } const pl = new THREE.PointLight(0x5ad0ff, 1.2, 25); pl.position.set(c.x, y + 3, c.z + 3); g.add(pl); }
+  { const c = P.cave, x = c.x + 9, z = c.z + 5, y = flat(x, z), r = M(new THREE.OctahedronGeometry(.5), 0x9affe8, .02); r.scale.y = 1.6; r.material.emissive = new THREE.Color(0x4affd0); r.position.set(x, y + 1, z); g.add(r); VIL.sparkle(g, x, y, z, 0x9affe8, 5); VIL.anim.push(t => { r.visible = !INV.frost_rune; r.rotation.y = t * 2; });
+    VIL.act.push({ x, z, r: 2.6, label: () => INV.frost_rune ? null : 'Take the glowing Frost Rune', fn: () => { INV.frost_rune = 1; PROG.found.frost_rune = 1; toast('You found the Frost Rune! It opens sealed gates in frozen and cavern worlds.'); } }); }
   // boss arena
   { const c = P.arena, y = flat(c.x, c.z), fl = M(new THREE.CylinderGeometry(17, 17, .4, 28), 0x8a9a7a, 0); fl.position.set(c.x, y + .05, c.z); fl.receiveShadow = true; g.add(fl); const rn = glow(0x6aff9a, new THREE.TorusGeometry(12, .12, 6, 40)); rn.rotation.x = Math.PI / 2; rn.position.set(c.x, y + .4, c.z); g.add(rn); VIL.anim.push(t => rn.material.color.setRGB(.2, .6 + Math.sin(t * 2) * .3, .4));
     for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, x = c.x + Math.cos(a) * 17, z = c.z + Math.sin(a) * 17, s = box(1.6, 6 + i % 3, 1.6, 0x8a8a98, .03); s.position.set(x, flat(x, z) + 3.2, z); g.add(s); const mo = box(1.7, .4, 1.7, 0x4fb256, .01); mo.position.set(x, flat(x, z) + 6.3 + i % 3, z); g.add(mo); ROOM.colliders.push({ x, z, r: 1.2 }); } }
@@ -141,3 +145,18 @@ VIL.pois = (g, r) => {
   // quest ring portal for non-village rooms handled by interact
 };
 G.use('village', { update() { for (const f of VIL.anim) f(G.t); for (const n of VIL.npcs) if (n.night) { n.mesh.visible = n.tag.visible = G.isNight(); } } });
+
+// sealed gates in other worlds: need the matching relic from Lyrenvale (relics are keys, not consumed)
+VIL.gate = (g, def) => {
+  const relic = RELIC_FOR[def.biome], it = ITEMS[relic], x = 14, z = -12, y = ROOM.height(x, z), key = def.floor + '-' + def.idx, col = it.c;
+  for (const s of [-1, 1]) { const p = M(new THREE.CylinderGeometry(.7, .85, 6, 8), 0x8a8a98, .03); p.position.set(x + s * 2.4, y + 3, z); g.add(p); }
+  const lt = box(6.4, 1, 1.3, 0x9a9aa8, .03); lt.position.set(x, y + 6.4, z); g.add(lt);
+  const rn = glow(col, new THREE.PlaneGeometry(3.6, 5.4)); rn.position.set(x, y + 3, z + .05); g.add(rn); const sym = glow(0xffffff, new THREE.OctahedronGeometry(.5)); sym.position.set(x, y + 7.4, z); g.add(sym);
+  VIL.anim.push(t => { const o = PROG.doors[key] ? 1 : INV[relic] > 0 ? .75 : .3; rn.material.color.setHex(col).multiplyScalar(o * (.8 + Math.sin(t * 2) * .2)); sym.rotation.y = t; });
+  ROOM.colliders.push({ x: x - 2.4, z, r: .9 }, { x: x + 2.4, z, r: .9 });
+  VIL.act.push({ x, z: z + 2, r: 3.6, label: () => PROG.doors[key] ? null : INV[relic] > 0 ? 'Open sealed gate' : 'Sealed gate: needs ' + it.n, fn: () => {
+    if (!(INV[relic] > 0)) return dlg('Sealed gate', 'The gate bears the sign of the ' + it.n + '.\n' + it.desc + '.\nSearch Lyrenvale for it: complete quests, explore, ask the villagers.', [{ label: 'Step back', fn: closeDlg }]);
+    PROG.doors[key] = 1; const coins = 80 + def.floor * 40; INV.coins += coins; const list = Object.values(ITEMS).filter(i => ['plant', 'mushroom', 'ore', 'wood', 'food'].includes(i.cat) && i.rar !== 'c'), got = [];
+    for (let i = 0; i < 3; i++) { const pick = list[G.hash(def.seed, i, 5) % list.length]; INV[pick.id] = (INV[pick.id] || 0) + 2; PROG.found[pick.id] = 1; got.push(pick.n); }
+    INV.potion = (INV.potion || 0) + 1; addXp(60 + def.floor * 10); toast('The gate opens! +' + coins + ' coins, 2x ' + got.join(', 2x ')); } });
+};

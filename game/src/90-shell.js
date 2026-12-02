@@ -8,7 +8,18 @@ function startRecord() {
   rec.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = 'tower.' + (mime.includes('mp4') ? 'mp4' : 'webm'); a.click(); };
   rec.start(1000);
 }
+function renderPanel() {
+  const keep = id => ($(id) ? $(id).value : null), res = keep('res') || '1920x1080', dens = keep('dens') || '1', mode = (document.querySelector('input[name=mode]:checked') || {}).value || 'PLAY';
+  $('panel').innerHTML = `<h1>${tr('TOWER OF INFINITE WORLDS')}</h1><div>${tr('Stage 5: Lyrenvale village, quests, resources, relics')}</div>
+  <div id="langrow">${tr('Language')}: <button data-l="en" class="${LANG.cur === 'en' ? 'on' : ''}">English</button><button data-l="ru" class="${LANG.cur === 'ru' ? 'on' : ''}">Русский</button></div>
+  <label>${tr('Resolution')} <select id="res">${['1280x720', '1920x1080', '2560x1440', '3840x2160'].map(v => `<option ${v === res ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+  <label>${tr('Density')} <select id="dens">${['1', '1.5', '2'].map(v => `<option value="${v}" ${v === dens ? 'selected' : ''}>${v}x</option>`).join('')}</select></label>
+  ${[['PLAY', 'PLAY (external screen recording)'], ['RECORD', 'RECORD (canvas, H.264, ~48 Mbit/s)'], ['EXPORT', 'EXPORT PNG FRAMES (deterministic, 1/60 s steps)']].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${v === mode ? 'checked' : ''}> ${tr(l)}</label>`).join('')}
+  <button id="go">${tr('START')}</button>`;
+  $('go').onclick = start; $('langrow').onclick = e => { const b = e.target.closest('button'); if (!b) return; LANG.cur = b.dataset.l; try { localStorage.setItem('toiw_lang', LANG.cur); } catch (x) {} if (window.__started) location.reload(); else renderPanel(); };
+}
 async function start() {
+  window.__started = true; localize(); $('hint').textContent = tr('WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | I bag | H salve | Drag mouse or Q/E orbit camera | Esc menu'); document.documentElement.lang = LANG.cur;
   const [w, h] = $('res').value.split('x').map(Number); G.W = w; G.H = h; G.dens = +$('dens').value;
   G.mode = document.querySelector('input[name=mode]:checked').value;
   if (G.mode === 'EXPORT') { try { dirHandle = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; } }
@@ -39,5 +50,5 @@ async function exportLoop() { // exactly 1/60 s of game time per frame, independ
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && ['dialog', 'shop', 'bag'].includes(G.state)) { closeDlg(); return; }
   if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
-$('go').onclick = start;
+renderPanel();
 window.__start = start;
