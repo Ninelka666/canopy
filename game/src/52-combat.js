@@ -76,7 +76,7 @@ EN.attack = () => {
   const cls = HERO.cls, d = EN.pdmg(), el = ELEM[cls]; PL.comboT = 1.1; PL.combo = (PL.combo % 3) + 1; const cm = [0, 1, 1.2, 1.9][PL.combo];
   PL.atkCd = RANGED[cls] ? .5 : .32 + (PL.combo === 3 ? .15 : 0); PL.swing = .26;
   if (RANGED[cls]) { const t = EN.near(32, 1.0), a = t ? Math.atan2(t.x - PL.x, t.z - PL.z) : PL.face; PL.face = a; const m = new THREE.Mesh(new THREE.SphereGeometry(cls === 'archer' ? .12 : .25, 8, 8), new THREE.MeshBasicMaterial({ color: { mage: 0xff7a3a, archer: 0xe8f4ff, necromancer: 0x9aff6a, summoner: 0xffa8e8, alchemist: 0x7aff8a, engineer: 0xffe040, druid: 0xb8ff6a }[cls] })); m.position.set(PL.x, PL.y + 1.4, PL.z); R.scene.add(m); EN.proj.push({ m, vx: Math.sin(a) * 28, vz: Math.cos(a) * 28, t: 0, dmg: d * 1.1 * cm, el }); }
-  else { for (const e of EN.list) { if (e.dead) continue; const dx = e.x - PL.x, dz = e.z - PL.z, dist = Math.hypot(dx, dz) - (e.d.scale || 1) * .5; if (dist > 3.2) continue; const a = Math.atan2(dx, dz), df = Math.abs(((a - PL.face + 9.42) % 6.283) - 3.14159); if (df < 1.25) EN.hit(e, d * cm, PL.combo === 3 ? 9 : 4, el === 'none' ? null : el); } PL.lunge = PL.combo === 3 ? .12 : .06; }
+  else { const lock = EN.near(4.5); if (lock) PL.face = Math.atan2(lock.x - PL.x, lock.z - PL.z); for (const e of EN.list) { if (e.dead) continue; const dx = e.x - PL.x, dz = e.z - PL.z, dist = Math.hypot(dx, dz) - (e.d.scale || 1) * .5; if (dist > 3.2) continue; const a = Math.atan2(dx, dz), df = Math.abs(((a - PL.face + 9.42) % 6.283) - 3.14159); if (df < 1.25) EN.hit(e, d * cm, PL.combo === 3 ? 9 : 4, el === 'none' ? null : el); } PL.lunge = PL.combo === 3 ? .12 : .06; }
 };
 EN.special = () => {
   if (PL.spCd > 0 || PL.stamina < 25) return; PL.stamina -= 25; PL.spCd = 6; const d = EN.pdmg() * 2.3, el = ELEM[HERO.cls]; EN.ring(PL.x, PL.z, 7, { fire: 0xff7a3a, light: 0xfff0a0, dark: 0xb06aff, nature: 0xb8ff6a, lightning: 0xffe040 }[el] || 0x8ad8ff, .4); PL.swing = .4;
@@ -115,8 +115,8 @@ G.use('combat', {
     if (PL.noHit <= 0 && PL.hp < PL.maxhp) PL.hp = Math.min(PL.maxhp, PL.hp + dt * 1.5);
     if (PL.kx) { const nx = PL.x + PL.kx * dt, nz = PL.z + PL.kz * dt; if (!ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4) && (ROOM.height(nx, nz) - PL.y) < .6) { PL.x = nx; PL.z = nz; } PL.kx *= Math.pow(.02, dt); PL.kz *= Math.pow(.02, dt); if (Math.abs(PL.kx) < .1) PL.kx = PL.kz = 0; }
     if (PL.lunge) { const nx = PL.x + Math.sin(PL.face) * 6 * PL.lunge, nz = PL.z + Math.cos(PL.face) * 6 * PL.lunge; if (!ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4)) { PL.x = nx; PL.z = nz; } PL.lunge = 0; }
-    if (k.KeyJ && PL.atkCd <= 0 && PL.roll <= 0) EN.attack();
-    if (G.keyPressed('KeyK')) EN.special();
+    if ((k.KeyJ || k.Mouse0) && PL.atkCd <= 0 && PL.roll <= 0) EN.attack();
+    if (G.keyPressed('KeyK') | G.keyPressed('KeyR') | G.keyPressed('Mouse1')) EN.special();
     const P = HERO.parts; if (P.armR) { if (PL.swing > 0) P.armR.rotation.x = RANGED[HERO.cls] ? -1.5 : -2.4 + (1 - PL.swing / .26) * 2.8; if (PL.block) { P.armL.rotation.x = -1.4; P.armR.rotation.x = -1.4; } }
     for (const p of EN.proj) { p.t += dt; p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; for (const e of EN.list) if (!e.dead && Math.hypot(e.x - p.m.position.x, e.z - p.m.position.z) < 1.1 * (e.d.scale || 1) && !p.dead) { p.dead = 1; EN.hit(e, p.dmg, 3, p.el); } if (p.t > 1.2) p.dead = 1; if (p.dead) R.scene.remove(p.m); }
     EN.proj = EN.proj.filter(p => !p.dead);

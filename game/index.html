@@ -33,6 +33,7 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 #bag .cols{display:flex;gap:18px}#bag .cols>div:first-child{flex:1}#bag .eqb{width:250px;font-size:13px;white-space:pre-line}
 #mm{position:absolute;inset:auto 16px 16px auto;z-index:4;width:170px;height:170px}
 #langrow button{margin:0 6px 0 0;padding:6px 14px}#langrow button.on{background:#1a3a5a}
+#hud,#hint,#prompt,#clock,#inv,#mm,#badge{pointer-events:none}#panel button.cont{background:#1a4a3a;margin-right:8px}
 </style></head><body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="badge" hidden>0 FPS</div>
@@ -40,7 +41,7 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 <div id="hud" hidden><div id="rname"></div><div id="rinfo"></div><div class="bar"><i id="hpf" style="background:#ff4a6a"></i></div><div class="bar"><i id="stf" style="background:#5ad0ff"></i></div></div>
 <div id="clock" hidden></div>
 <div id="inv" hidden></div><div id="quest" hidden></div><div id="prompt" hidden></div><div id="dlg" hidden></div><canvas id="mm" width="170" height="170" hidden></canvas><div id="shop" hidden></div><div id="bag" hidden></div><div id="toast"></div>
-<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | I bag | H salve | Drag mouse or Q/E orbit camera | Esc menu</div>
+<div id="hint" hidden>WASD move | Shift sprint | Space dodge roll | F interact | Left click (or J) attack | Middle click (K/R) special | B block | I bag | H salve | Right mouse drag or Q/E camera | Esc menu</div>
 <div id="panel"></div><script>
 /**
  * @license
@@ -58,8 +59,11 @@ G.rngFrom = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)
 addEventListener('keydown', e => { G.keys[e.code] = true; if (G.state === 'play' && /^(Arrow|Space)/.test(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { G.keys[e.code] = false; });
 addEventListener('mousemove', e => { if (G.drag && G.state !== 'menu') G.camYaw -= e.movementX * .005, G.camPitch = Math.max(.1, Math.min(1.2, G.camPitch + e.movementY * .004)); });
-addEventListener('mousedown', e => { if (e.target.id === 'c' || e.target.tagName === 'CANVAS') G.drag = 1; });
-addEventListener('mouseup', () => { G.drag = 0; });
+// LMB = attack (hold to chain), RMB drag = orbit camera, MMB = special
+addEventListener('mousedown', e => { if (e.target.id !== 'c') return; if (e.button === 0) G.keys.Mouse0 = true; if (e.button === 2) G.drag = 1; if (e.button === 1) { G.keys.Mouse1 = true; e.preventDefault(); } });
+addEventListener('mouseup', e => { if (e.button === 0) G.keys.Mouse0 = false; if (e.button === 2) G.drag = 0; if (e.button === 1) G.keys.Mouse1 = false; });
+addEventListener('contextmenu', e => { if (e.target.id === 'c') e.preventDefault(); });
+addEventListener('blur', () => { G.keys.Mouse0 = G.keys.Mouse1 = false; G.drag = 0; });
 G.DAY = 60; G.isNight = () => Math.sin(((G.t / G.DAY) % 1) * Math.PI * 2) < -.15;
 G.camYaw = 0; G.camPitch = .45; G.camDist = 7;
 G.update = () => { for (const m of G.modules) m.update && m.update(DT); G.t += DT; G.frame++; };
@@ -229,7 +233,7 @@ R_({
 // STAGE 5 / Russian dictionary part 2: UI, quests, dialogue + template rules
 R_({
   'TOWER OF INFINITE WORLDS': 'БАШНЯ БЕСКОНЕЧНЫХ МИРОВ', 'Stage 5: Lyrenvale village, quests, resources, relics': 'Этап 5: деревня Лиренвейл, квесты, ресурсы, реликвии', 'Language': 'Язык', 'Resolution': 'Разрешение', 'Density': 'Плотность', 'PLAY (external screen recording)': 'ИГРА (внешняя запись экрана)', 'RECORD (canvas, H.264, ~48 Mbit/s)': 'ЗАПИСЬ (канвас, H.264, ~48 Мбит/с)', 'EXPORT PNG FRAMES (deterministic, 1/60 s steps)': 'ЭКСПОРТ PNG-КАДРОВ (детерминированно, шаг 1/60 с)', 'START': 'СТАРТ',
-  'WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | I bag | H salve | Drag mouse or Q/E orbit camera | Esc menu': 'WASD ходьба | Shift бег | Пробел перекат | F действие | J атака | K спецприём | B блок | I сумка | H мазь | Мышь или Q/E камера | Esc меню',
+  'WASD move | Shift sprint | Space dodge roll | F interact | Left click (or J) attack | Middle click (K/R) special | B block | I bag | H salve | Right mouse drag or Q/E camera | Esc menu': 'WASD ходьба | Shift бег | Пробел перекат | F действие | ЛКМ (или J) атака | СКМ (K/R) спецприём | B блок | I сумка | H мазь | Камера: ПКМ+мышь или Q/E | Esc меню',
   'CHOOSE YOUR HERO': 'ВЫБЕРИТЕ ГЕРОЯ', 'Name': 'Имя', 'Race': 'Раса', 'Class': 'Класс', 'Body': 'Тело', 'Feminine': 'Женское', 'Masculine': 'Мужское', 'Hairstyle': 'Причёска', 'Short': 'Короткая', 'Twin tails': 'Хвостики', 'Ponytail': 'Хвост', 'Long': 'Длинная', 'Spiky': 'Торчащая', 'Bob': 'Каре', 'Hair': 'Волосы', 'Eyes': 'Глаза', 'Skin': 'Кожа', 'Outfit': 'Одежда', 'Height': 'Рост', 'Build': 'Сложение', 'Accessory': 'Аксессуар', 'ENTER THE TOWER': 'ВОЙТИ В БАШНЮ', 'LOCKED': 'ЗАКРЫТО', 'Race passive': 'Пассивка расы', 'Weakness': 'Слабость', 'Starting skill': 'Стартовый навык', 'STR': 'СИЛ', 'DEX': 'ЛОВ', 'INT': 'ИНТ', 'VIT': 'ЖИВ', 'LCK': 'УДЧ',
   'Lv': 'Ур.', 'XP': 'Опыт', 'HP': 'ЗДР', 'Coins': 'Монеты', 'Bag': 'Сумка', 'Collection': 'Коллекция', 'Karma': 'Карма', 'Village rep': 'Репутация', 'Quests done': 'Квестов выполнено', 'Portal': 'Портал', 'OPEN': 'ОТКРЫТ', 'sealed': 'запечатан', 'Relics': 'Реликвии', 'Special': 'Особое', 'QUESTS': 'КВЕСТЫ', 'DONE': 'ГОТОВО', 'report back': 'вернитесь к заказчику', 'Report back': 'Вернитесь к заказчику', 'No active quests.\nTalk to the villagers (yellow markers on the map).': 'Нет активных квестов.\nПоговорите с жителями (жёлтые точки на карте).', 'No active quests.': 'Нет активных квестов.', 'Talk to the villagers (yellow markers on the map).': 'Поговорите с жителями (жёлтые точки на карте).', 'Floor': 'Этаж', 'Room': 'Комната', 'Danger': 'Опасность', 'BOSS': 'БОСС', 'Day': 'День',
   'BAG': 'СУМКА', 'All': 'Все', 'Resources': 'Ресурсы', 'Consumables': 'Расходники', 'Gear': 'Снаряжение', 'Use': 'Исп.', 'Equip': 'Надеть', 'Unequip': 'Снять', 'owned': 'есть', 'Hint': 'Подсказка', 'Relics are keys: sealed gates in other worlds open only for the right relic. Find them in Lyrenvale.': 'Реликвии — это ключи: запечатанные врата в других мирах открываются только нужной реликвией. Ищите их в Лиренвейле.', 'Nothing here yet. Gather resources with F, loot monsters, or visit the market.': 'Здесь пока пусто. Собирайте ресурсы на F, добывайте трофеи или загляните на рынок.', 'EQUIPMENT': 'СНАРЯЖЕНИЕ', 'Weapon': 'Оружие', 'Armor': 'Броня', 'STATS': 'ХАРАКТЕРИСТИКИ', 'Bonus damage': 'Бонус урона', 'Bonus HP': 'Бонус ЗДР', 'Damage reduction': 'Снижение урона', 'Bonus crit': 'Бонус крита', 'Move speed': 'Скорость', 'Max HP': 'Макс. ЗДР', 'I or Esc to close': 'I или Esc — закрыть',
@@ -319,6 +323,7 @@ R_({ 'From': 'От кого', 'Hidden quest': 'Скрытый квест', 'Obje
   'Southern fields': 'Южные поля', 'Southern fields, further south': 'Южные поля, дальше на юг', 'Goblin camp in the east (C on the map)': 'Лагерь гоблинов на востоке (C на карте)', 'Western ruins (R on the map)': 'Западные руины (R на карте)', 'Boss arena far north (B on the map)': 'Арена босса далеко на севере (B на карте)', 'Watchtower on the northern plateau (T on the map)': 'Сторожевая башня на северном плато (T на карте)', 'Cave far in the north-east (V on the map)': 'Пещера далеко на северо-востоке (V на карте)',
   'A trail of hidden chests. Search behind towers, at pond edges and at the back of ruins.': 'След из тайных сундуков. Ищите за башнями, у края пруда и в глубине руин.', "Mira's ghost lost her locket near the southern pond. Find it and return it to her at night in the western ruins.": 'Призрак Миры потеряла медальон у южного пруда. Найдите его и верните ей ночью в западных руинах.', 'The Old Key fits a keyhole somewhere. Look for a glowing slab in the western ruins.': 'Старый ключ подходит к какой-то замочной скважине. Ищите светящуюся плиту в западных руинах.' });
 rule(/^Find (the .+|.+)$/, m => `Найти: ${tr(m[1])}`);
+R_({ 'Saved game': 'Сохранение', 'CONTINUE': 'ПРОДОЛЖИТЬ', 'NEW GAME': 'НОВАЯ ИГРА', 'Copy save code': 'Скопировать код сохранения', 'Load save code': 'Загрузить код сохранения', 'Start a new game? Your current save will be overwritten.': 'Начать новую игру? Текущее сохранение будет перезаписано.', 'Nothing to save yet.': 'Пока нечего сохранять.', 'Save code copied.': 'Код сохранения скопирован.', 'Copy your save code:': 'Скопируйте код сохранения:', 'Paste a save code:': 'Вставьте код сохранения:', 'Invalid save code.': 'Неверный код сохранения.', 'Saving is blocked in this browser mode. Use the save code in the main menu.': 'Сохранение заблокировано в этом режиме браузера. Используйте код сохранения в главном меню.' });
 // STAGE 1 / render: three.js toon (cel) shading, outlines, sky, lights, fog
 const R = { scene: null, camera: null, renderer: null, sun: null, hemi: null };
 R.toonGrad = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 130, 200, 255]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
@@ -866,7 +871,7 @@ EN.attack = () => {
   const cls = HERO.cls, d = EN.pdmg(), el = ELEM[cls]; PL.comboT = 1.1; PL.combo = (PL.combo % 3) + 1; const cm = [0, 1, 1.2, 1.9][PL.combo];
   PL.atkCd = RANGED[cls] ? .5 : .32 + (PL.combo === 3 ? .15 : 0); PL.swing = .26;
   if (RANGED[cls]) { const t = EN.near(32, 1.0), a = t ? Math.atan2(t.x - PL.x, t.z - PL.z) : PL.face; PL.face = a; const m = new THREE.Mesh(new THREE.SphereGeometry(cls === 'archer' ? .12 : .25, 8, 8), new THREE.MeshBasicMaterial({ color: { mage: 0xff7a3a, archer: 0xe8f4ff, necromancer: 0x9aff6a, summoner: 0xffa8e8, alchemist: 0x7aff8a, engineer: 0xffe040, druid: 0xb8ff6a }[cls] })); m.position.set(PL.x, PL.y + 1.4, PL.z); R.scene.add(m); EN.proj.push({ m, vx: Math.sin(a) * 28, vz: Math.cos(a) * 28, t: 0, dmg: d * 1.1 * cm, el }); }
-  else { for (const e of EN.list) { if (e.dead) continue; const dx = e.x - PL.x, dz = e.z - PL.z, dist = Math.hypot(dx, dz) - (e.d.scale || 1) * .5; if (dist > 3.2) continue; const a = Math.atan2(dx, dz), df = Math.abs(((a - PL.face + 9.42) % 6.283) - 3.14159); if (df < 1.25) EN.hit(e, d * cm, PL.combo === 3 ? 9 : 4, el === 'none' ? null : el); } PL.lunge = PL.combo === 3 ? .12 : .06; }
+  else { const lock = EN.near(4.5); if (lock) PL.face = Math.atan2(lock.x - PL.x, lock.z - PL.z); for (const e of EN.list) { if (e.dead) continue; const dx = e.x - PL.x, dz = e.z - PL.z, dist = Math.hypot(dx, dz) - (e.d.scale || 1) * .5; if (dist > 3.2) continue; const a = Math.atan2(dx, dz), df = Math.abs(((a - PL.face + 9.42) % 6.283) - 3.14159); if (df < 1.25) EN.hit(e, d * cm, PL.combo === 3 ? 9 : 4, el === 'none' ? null : el); } PL.lunge = PL.combo === 3 ? .12 : .06; }
 };
 EN.special = () => {
   if (PL.spCd > 0 || PL.stamina < 25) return; PL.stamina -= 25; PL.spCd = 6; const d = EN.pdmg() * 2.3, el = ELEM[HERO.cls]; EN.ring(PL.x, PL.z, 7, { fire: 0xff7a3a, light: 0xfff0a0, dark: 0xb06aff, nature: 0xb8ff6a, lightning: 0xffe040 }[el] || 0x8ad8ff, .4); PL.swing = .4;
@@ -905,8 +910,8 @@ G.use('combat', {
     if (PL.noHit <= 0 && PL.hp < PL.maxhp) PL.hp = Math.min(PL.maxhp, PL.hp + dt * 1.5);
     if (PL.kx) { const nx = PL.x + PL.kx * dt, nz = PL.z + PL.kz * dt; if (!ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4) && (ROOM.height(nx, nz) - PL.y) < .6) { PL.x = nx; PL.z = nz; } PL.kx *= Math.pow(.02, dt); PL.kz *= Math.pow(.02, dt); if (Math.abs(PL.kx) < .1) PL.kx = PL.kz = 0; }
     if (PL.lunge) { const nx = PL.x + Math.sin(PL.face) * 6 * PL.lunge, nz = PL.z + Math.cos(PL.face) * 6 * PL.lunge; if (!ROOM.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + .4)) { PL.x = nx; PL.z = nz; } PL.lunge = 0; }
-    if (k.KeyJ && PL.atkCd <= 0 && PL.roll <= 0) EN.attack();
-    if (G.keyPressed('KeyK')) EN.special();
+    if ((k.KeyJ || k.Mouse0) && PL.atkCd <= 0 && PL.roll <= 0) EN.attack();
+    if (G.keyPressed('KeyK') | G.keyPressed('KeyR') | G.keyPressed('Mouse1')) EN.special();
     const P = HERO.parts; if (P.armR) { if (PL.swing > 0) P.armR.rotation.x = RANGED[HERO.cls] ? -1.5 : -2.4 + (1 - PL.swing / .26) * 2.8; if (PL.block) { P.armL.rotation.x = -1.4; P.armR.rotation.x = -1.4; } }
     for (const p of EN.proj) { p.t += dt; p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; for (const e of EN.list) if (!e.dead && Math.hypot(e.x - p.m.position.x, e.z - p.m.position.z) < 1.1 * (e.d.scale || 1) && !p.dead) { p.dead = 1; EN.hit(e, p.dmg, 3, p.el); } if (p.t > 1.2) p.dead = 1; if (p.dead) R.scene.remove(p.m); }
     EN.proj = EN.proj.filter(p => !p.dead);
@@ -966,7 +971,7 @@ function complete(id, donate) {
   const q = Q[id]; if (q.kind === 'gather') for (const k in q.need) INV[k] -= q.need[k]; if (q.kind === 'deliver') INV[q.pkg || 'letter'] = 0; if (q.give) for (const [gid, gn] of q.give) { INV[gid] = (INV[gid] || 0) + gn; PROG.found[gid] = 1; }
   const c = Math.round(q.coins * (donate ? .5 : 1)); INV.coins += c; addXp(q.xp); if (q.item) { INV[q.item] = (INV[q.item] || 0) + 1; PROG.found[q.item] = 1; } if (q.karma) PROG.karma += q.karma;
   if (q.choice) { PROG.karma += donate ? 5 : -2; PROG.rep += donate ? 15 : 3; } else PROG.rep += 2;
-  PROG.q[id] = { s: 'done', day: day() }; PROG.count++; let m = `Quest complete: ${q.t}  +${c} coins, +${q.xp} XP`; if (q.item) m += `  |  ${ITEMS[q.item] ? ITEMS[q.item].n : ITEMTXT[q.item]}`; if (q.give) m += '  |  ' + q.give.map(([gid, gn]) => gn + 'x ' + ITEMS[gid].n).join(', '); if (q.choice) m += donate ? '  |  Karma +5' : '  |  Karma -2'; toast(m); closeDlg();
+  PROG.q[id] = { s: 'done', day: day() }; PROG.count++; let m = `Quest complete: ${q.t}  +${c} coins, +${q.xp} XP`; if (q.item) m += `  |  ${ITEMS[q.item] ? ITEMS[q.item].n : ITEMTXT[q.item]}`; if (q.give) m += '  |  ' + q.give.map(([gid, gn]) => gn + 'x ' + ITEMS[gid].n).join(', '); if (q.choice) m += donate ? '  |  Karma +5' : '  |  Karma -2'; toast(m); closeDlg(); SAVE.write();
   if (!PROG.unlocked && PROG.count >= GATE) { PROG.unlocked = true; setTimeout(() => toast('The Tower portal awakens! (' + PROG.count + ' quests done) Step into the glowing ring and press F.'), 3200); }
 }
 const QUEST = {
@@ -1038,6 +1043,22 @@ function updateTracker() {}
 const GIVER_NAME = { elder: 'Elder Lyra', guard: 'Captain Rowan', baker: 'Baker Mina', smith: 'Smith Gorn', fisher: 'Fisher Olav', herbalist: 'Herbalist Faye', hunter: 'Hunter Brann', scholar: 'Scholar Edric', carpenter: 'Carpenter Wren', pip: 'Pip', merchant: 'Merchant Tobin' };
 const KILL_WHERE = { slime: 'Southern fields', wolf: 'Southern fields, further south', goblin: 'Goblin camp in the east (C on the map)', chief: 'Goblin camp in the east (C on the map)', skeleton: 'Western ruins (R on the map)', boss: 'Boss arena far north (B on the map)' };
 const REACH_WHERE = { tower: 'Watchtower on the northern plateau (T on the map)', cave: 'Cave far in the north-east (V on the map)' };
+// STAGE 6 / save: autosave to localStorage (every ~15 s, on room change, on quest complete, on exit), Continue / New game, copyable save code
+const SAVE = { key: 'toiw_save_v1', warned: false };
+SAVE.collect = () => ({ v: 1, ts: Date.now(), hero: Object.fromEntries(['name', 'race', 'cls', 'gender', 'hairStyle', 'hair', 'eyes', 'skin', 'outfit', 'height', 'build', 'acc'].map(k => [k, HERO[k]])), prog: PROG, inv: INV, equip: EQUIP, t: G.t, room: [G.roomFloor, G.roomIdx], pos: PL.secret ? [-122, 22] : [PL.x, PL.z], hp: PL.hp });
+SAVE.write = () => { if (!window.__playing) return false; try { localStorage.setItem(SAVE.key, JSON.stringify(SAVE.collect())); return true; } catch (e) { if (!SAVE.warned) { SAVE.warned = true; toast('Saving is blocked in this browser mode. Use the save code in the main menu.'); } return false; } };
+SAVE.read = () => { try { const s = localStorage.getItem(SAVE.key); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+SAVE.clear = () => { try { localStorage.removeItem(SAVE.key); } catch (e) {} };
+SAVE.apply = d => {
+  Object.assign(HERO, d.hero); HERO.rebuild();
+  for (const k in INV) delete INV[k]; Object.assign(INV, d.inv); Object.assign(EQUIP, { weapon: null, armor: null, acc: null }, d.equip);
+  for (const k in d.prog) PROG[k] = d.prog[k]; PROG.found = PROG.found || {}; PROG.chests = PROG.chests || {}; PROG.doors = PROG.doors || {}; PROG.q = PROG.q || {};
+  G.t = d.t || 0; UI.go(d.room[0], d.room[1]); PL.x = d.pos[0]; PL.z = d.pos[1]; PL.hp = d.hp || PL.maxhp; UI.enter();
+};
+SAVE.code = () => btoa(unescape(encodeURIComponent(JSON.stringify(SAVE.collect()))));
+SAVE.decode = c => JSON.parse(decodeURIComponent(escape(atob(c.trim()))));
+G.use('save', { update() { if (window.__playing && G.frame % 900 === 0 && (G.state === 'play' || G.state === 'dialog')) SAVE.write(); } });
+addEventListener('beforeunload', () => SAVE.write());
 // STAGE 5 / bag + shop UI: inventory, collection book (all 54 resources with where-to-find hints), relics, equipment, market
 const USE = { salve: () => heal(30), potion: () => heal(80), bread: () => heal(15), tonic: () => { PL.stamina = 100; toast('Stamina restored'); }, elixir: () => { PROG.might = G.t + 90; toast('Elixir of Might: +30% damage for 90 s'); } };
 function heal(n) { PL.hp = Math.min(PL.maxhp, PL.hp + n); EN.popup('+' + n, '#6aff9a', PL.x, PL.y + 2.3, PL.z); }
@@ -1149,9 +1170,10 @@ UI.buildCreator = () => {
   $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd));
   $('presets').querySelectorAll('button').forEach(b => b.onclick = () => { const p = PRESETS[+b.dataset.i]; const set = (id, v) => { $(id).value = v; }; set('cName', p.name); set('cRace', p.race); set('cCls', p.cls); set('cGender', p.gender); set('cHs', p.hs); set('cHair', p.hair); set('cEyes', p.eyes); set('cSkin', p.skin); set('cOut', p.outfit); set('cH', p.h); set('cB', p.b); upd(); });
   $('presets').querySelector('button').click();
-  $('enter').onclick = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; PL.reset(); $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; };
+  $('enter').onclick = () => { PL.reset(); UI.enter(); };
 };
-UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); };
+UI.enter = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; $('clock').hidden = false; window.__playing = true; };
+UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); SAVE.write(); };
 G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `${tr('Floor')} ${d.floor} / ${tr('Room')} ${d.idx}  -  ${d.title ? tr(d.title) : B.n}`; $('rinfo').textContent = `${d.types.map(tr).join(' + ')}  |  ${tr('Danger')} ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  ' + tr('BOSS') : ''); };
 UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = tr('Day') + ' ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });
@@ -1172,16 +1194,20 @@ function renderPanel() {
   <label>${tr('Resolution')} <select id="res">${[['auto', tr('Fit window')], ['1280x720', '1280x720'], ['1920x1080', '1920x1080'], ['2560x1440', '2560x1440'], ['3840x2160', '3840x2160']].map(([v, l]) => `<option value="${v}" ${v === res ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>${tr('Density')} <select id="dens">${['1', '1.5', '2'].map(v => `<option value="${v}" ${v === dens ? 'selected' : ''}>${v}x</option>`).join('')}</select></label>
   ${[['PLAY', 'PLAY (external screen recording)'], ['RECORD', 'RECORD (canvas, H.264, ~48 Mbit/s)'], ['EXPORT', 'EXPORT PNG FRAMES (deterministic, 1/60 s steps)']].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${v === mode ? 'checked' : ''}> ${tr(l)}</label>`).join('')}
-  <button id="go">${tr('START')}</button>`;
-  $('go').onclick = start; $('langrow').onclick = e => { const b = e.target.closest('button'); if (!b) return; LANG.cur = b.dataset.l; try { localStorage.setItem('toiw_lang', LANG.cur); } catch (x) {} if (window.__started) location.reload(); else renderPanel(); };
+  ${SAVE.read() ? `<div style="color:#8aff8a">${tr('Saved game')}: ${SAVE.read().hero.name}, ${tr('Lv')} ${SAVE.read().prog.lvl}, ${tr('Quests done')} ${SAVE.read().prog.count}</div><div><button id="cont" class="cont">${tr('CONTINUE')}</button><button id="go">${tr('NEW GAME')}</button></div>` : `<button id="go">${tr('START')}</button>`}
+  <div><button id="scode">${tr('Copy save code')}</button><button id="lcode">${tr('Load save code')}</button></div>`;
+  $('go').onclick = () => { if (SAVE.read() && !confirm(tr('Start a new game? Your current save will be overwritten.'))) return; SAVE.clear(); start(); }; if ($('cont')) $('cont').onclick = () => start(SAVE.read());
+  $('scode').onclick = () => { if (!window.__playing && !SAVE.read()) return alert(tr('Nothing to save yet.')); const c = window.__playing ? SAVE.code() : btoa(unescape(encodeURIComponent(JSON.stringify(SAVE.read())))); (navigator.clipboard ? navigator.clipboard.writeText(c).then(() => alert(tr('Save code copied.')), () => prompt(tr('Copy your save code:'), c)) : prompt(tr('Copy your save code:'), c)); };
+  $('lcode').onclick = () => { const c = prompt(tr('Paste a save code:')); if (!c) return; try { const d = SAVE.decode(c); try { localStorage.setItem(SAVE.key, JSON.stringify(d)); } catch (e) {} window.__loaded = d; start(d); } catch (e) { alert(tr('Invalid save code.')); } }; $('langrow').onclick = e => { const b = e.target.closest('button'); if (!b) return; LANG.cur = b.dataset.l; try { localStorage.setItem('toiw_lang', LANG.cur); } catch (x) {} if (window.__started) location.reload(); else renderPanel(); };
 }
-async function start() {
-  window.__started = true; localize(); $('hint').textContent = tr('WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | I bag | H salve | Drag mouse or Q/E orbit camera | Esc menu'); document.documentElement.lang = LANG.cur;
+async function start(cont) {
+  window.__started = true; localize(); $('hint').textContent = tr('WASD move | Shift sprint | Space dodge roll | F interact | Left click (or J) attack | Middle click (K/R) special | B block | I bag | H salve | Right mouse drag or Q/E camera | Esc menu'); document.documentElement.lang = LANG.cur;
   const rv = $('res').value, [w, h] = rv === 'auto' ? [innerWidth & ~1, innerHeight & ~1] : rv.split('x').map(Number); G.W = w; G.H = h; G.dens = +$('dens').value;
   G.mode = document.querySelector('input[name=mode]:checked').value;
   if (G.mode === 'EXPORT') { try { dirHandle = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; } }
   $('panel').hidden = true; $('badge').hidden = G.mode === 'PLAY';
   for (const m of G.modules) m.init && m.init();
+  if (cont && cont.hero) SAVE.apply(cont);
   if (G.mode === 'RECORD') startRecord();
   G.running = true; last = performance.now(); requestAnimationFrame(loop);
   if (G.mode === 'EXPORT') exportLoop();

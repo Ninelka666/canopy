@@ -15,16 +15,20 @@ function renderPanel() {
   <label>${tr('Resolution')} <select id="res">${[['auto', tr('Fit window')], ['1280x720', '1280x720'], ['1920x1080', '1920x1080'], ['2560x1440', '2560x1440'], ['3840x2160', '3840x2160']].map(([v, l]) => `<option value="${v}" ${v === res ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>${tr('Density')} <select id="dens">${['1', '1.5', '2'].map(v => `<option value="${v}" ${v === dens ? 'selected' : ''}>${v}x</option>`).join('')}</select></label>
   ${[['PLAY', 'PLAY (external screen recording)'], ['RECORD', 'RECORD (canvas, H.264, ~48 Mbit/s)'], ['EXPORT', 'EXPORT PNG FRAMES (deterministic, 1/60 s steps)']].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${v === mode ? 'checked' : ''}> ${tr(l)}</label>`).join('')}
-  <button id="go">${tr('START')}</button>`;
-  $('go').onclick = start; $('langrow').onclick = e => { const b = e.target.closest('button'); if (!b) return; LANG.cur = b.dataset.l; try { localStorage.setItem('toiw_lang', LANG.cur); } catch (x) {} if (window.__started) location.reload(); else renderPanel(); };
+  ${SAVE.read() ? `<div style="color:#8aff8a">${tr('Saved game')}: ${SAVE.read().hero.name}, ${tr('Lv')} ${SAVE.read().prog.lvl}, ${tr('Quests done')} ${SAVE.read().prog.count}</div><div><button id="cont" class="cont">${tr('CONTINUE')}</button><button id="go">${tr('NEW GAME')}</button></div>` : `<button id="go">${tr('START')}</button>`}
+  <div><button id="scode">${tr('Copy save code')}</button><button id="lcode">${tr('Load save code')}</button></div>`;
+  $('go').onclick = () => { if (SAVE.read() && !confirm(tr('Start a new game? Your current save will be overwritten.'))) return; SAVE.clear(); start(); }; if ($('cont')) $('cont').onclick = () => start(SAVE.read());
+  $('scode').onclick = () => { if (!window.__playing && !SAVE.read()) return alert(tr('Nothing to save yet.')); const c = window.__playing ? SAVE.code() : btoa(unescape(encodeURIComponent(JSON.stringify(SAVE.read())))); (navigator.clipboard ? navigator.clipboard.writeText(c).then(() => alert(tr('Save code copied.')), () => prompt(tr('Copy your save code:'), c)) : prompt(tr('Copy your save code:'), c)); };
+  $('lcode').onclick = () => { const c = prompt(tr('Paste a save code:')); if (!c) return; try { const d = SAVE.decode(c); try { localStorage.setItem(SAVE.key, JSON.stringify(d)); } catch (e) {} window.__loaded = d; start(d); } catch (e) { alert(tr('Invalid save code.')); } }; $('langrow').onclick = e => { const b = e.target.closest('button'); if (!b) return; LANG.cur = b.dataset.l; try { localStorage.setItem('toiw_lang', LANG.cur); } catch (x) {} if (window.__started) location.reload(); else renderPanel(); };
 }
-async function start() {
-  window.__started = true; localize(); $('hint').textContent = tr('WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | I bag | H salve | Drag mouse or Q/E orbit camera | Esc menu'); document.documentElement.lang = LANG.cur;
+async function start(cont) {
+  window.__started = true; localize(); $('hint').textContent = tr('WASD move | Shift sprint | Space dodge roll | F interact | Left click (or J) attack | Middle click (K/R) special | B block | I bag | H salve | Right mouse drag or Q/E camera | Esc menu'); document.documentElement.lang = LANG.cur;
   const rv = $('res').value, [w, h] = rv === 'auto' ? [innerWidth & ~1, innerHeight & ~1] : rv.split('x').map(Number); G.W = w; G.H = h; G.dens = +$('dens').value;
   G.mode = document.querySelector('input[name=mode]:checked').value;
   if (G.mode === 'EXPORT') { try { dirHandle = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; } }
   $('panel').hidden = true; $('badge').hidden = G.mode === 'PLAY';
   for (const m of G.modules) m.init && m.init();
+  if (cont && cont.hero) SAVE.apply(cont);
   if (G.mode === 'RECORD') startRecord();
   G.running = true; last = performance.now(); requestAnimationFrame(loop);
   if (G.mode === 'EXPORT') exportLoop();

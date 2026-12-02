@@ -33,9 +33,10 @@ UI.buildCreator = () => {
   $('creator').querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd));
   $('presets').querySelectorAll('button').forEach(b => b.onclick = () => { const p = PRESETS[+b.dataset.i]; const set = (id, v) => { $(id).value = v; }; set('cName', p.name); set('cRace', p.race); set('cCls', p.cls); set('cGender', p.gender); set('cHs', p.hs); set('cHair', p.hair); set('cEyes', p.eyes); set('cSkin', p.skin); set('cOut', p.outfit); set('cH', p.h); set('cB', p.b); upd(); });
   $('presets').querySelector('button').click();
-  $('enter').onclick = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; PL.reset(); $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; };
+  $('enter').onclick = () => { PL.reset(); UI.enter(); };
 };
-UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); };
+UI.enter = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; $('clock').hidden = false; window.__playing = true; };
+UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); SAVE.write(); };
 G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `${tr('Floor')} ${d.floor} / ${tr('Room')} ${d.idx}  -  ${d.title ? tr(d.title) : B.n}`; $('rinfo').textContent = `${d.types.map(tr).join(' + ')}  |  ${tr('Danger')} ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  ' + tr('BOSS') : ''); };
 UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = tr('Day') + ' ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });

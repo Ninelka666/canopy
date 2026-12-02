@@ -50,7 +50,7 @@ function complete(id, donate) {
   const q = Q[id]; if (q.kind === 'gather') for (const k in q.need) INV[k] -= q.need[k]; if (q.kind === 'deliver') INV[q.pkg || 'letter'] = 0; if (q.give) for (const [gid, gn] of q.give) { INV[gid] = (INV[gid] || 0) + gn; PROG.found[gid] = 1; }
   const c = Math.round(q.coins * (donate ? .5 : 1)); INV.coins += c; addXp(q.xp); if (q.item) { INV[q.item] = (INV[q.item] || 0) + 1; PROG.found[q.item] = 1; } if (q.karma) PROG.karma += q.karma;
   if (q.choice) { PROG.karma += donate ? 5 : -2; PROG.rep += donate ? 15 : 3; } else PROG.rep += 2;
-  PROG.q[id] = { s: 'done', day: day() }; PROG.count++; let m = `Quest complete: ${q.t}  +${c} coins, +${q.xp} XP`; if (q.item) m += `  |  ${ITEMS[q.item] ? ITEMS[q.item].n : ITEMTXT[q.item]}`; if (q.give) m += '  |  ' + q.give.map(([gid, gn]) => gn + 'x ' + ITEMS[gid].n).join(', '); if (q.choice) m += donate ? '  |  Karma +5' : '  |  Karma -2'; toast(m); closeDlg();
+  PROG.q[id] = { s: 'done', day: day() }; PROG.count++; let m = `Quest complete: ${q.t}  +${c} coins, +${q.xp} XP`; if (q.item) m += `  |  ${ITEMS[q.item] ? ITEMS[q.item].n : ITEMTXT[q.item]}`; if (q.give) m += '  |  ' + q.give.map(([gid, gn]) => gn + 'x ' + ITEMS[gid].n).join(', '); if (q.choice) m += donate ? '  |  Karma +5' : '  |  Karma -2'; toast(m); closeDlg(); SAVE.write();
   if (!PROG.unlocked && PROG.count >= GATE) { PROG.unlocked = true; setTimeout(() => toast('The Tower portal awakens! (' + PROG.count + ' quests done) Step into the glowing ring and press F.'), 3200); }
 }
 const QUEST = {
