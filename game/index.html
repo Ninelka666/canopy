@@ -20,7 +20,7 @@ button{cursor:pointer;color:#8ad8ff;margin:8px 0 0 0;padding:10px 18px;letter-sp
 #hint{position:absolute;bottom:10px;left:16px;font-size:12px;opacity:.8;z-index:4;text-shadow:0 1px 3px #000}
 #clock{position:absolute;top:12px;right:16px;font-size:16px;z-index:4;margin-top:38px}
 #inv,#quest{position:absolute;right:16px;z-index:4;background:#0a0820b0;border:1px solid #3a5a8a;padding:8px 12px;font-size:13px;min-width:190px;white-space:pre-line}
-#inv{top:70px}#quest{top:210px}
+#inv{top:70px}#quest{top:216px;min-width:0;width:250px;padding:5px 8px;font-size:12px;background:#0a0820a0;pointer-events:none}.ql{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ql.dim{opacity:.65}
 #prompt{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);z-index:4;background:#0a0820d0;border:1px solid #8ad8ff;padding:8px 16px;font-size:16px}
 #dlg{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);width:min(680px,92vw);z-index:6;background:#0a0820f0;border:1px solid #8ad8ff;padding:16px 20px}
 #dlg b{color:#8ad8ff;font-size:17px}#dlg p{white-space:pre-line;margin:8px 0 12px}#dlg button{margin:0 8px 0 0}
@@ -312,6 +312,8 @@ rule(/^(.+) (\d+)\/(\d+)$/, m => `${tr(m[1])} ${m[2]}/${m[3]}`);
 rule(/^(\d+!?)( WEAK!| resist)$/, m => m[1] + (m[2] === ' resist' ? ' стойк.' : ' СЛАБОСТЬ!'));
 rule(/^\+(\d+) (.+)$/, m => `+${m[1]} ${tr(m[2])}`);
 
+TR_RULES.unshift([/^\+(\d+) more \(I\)$/, m => `ещё +${m[1]} (I)`]);
+R_({ 'Quests': 'Квесты' });
 // STAGE 1 / render: three.js toon (cel) shading, outlines, sky, lights, fog
 const R = { scene: null, camera: null, renderer: null, sun: null, hemi: null };
 R.toonGrad = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 130, 200, 255]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
@@ -1015,7 +1017,7 @@ G.use('interact', {
       $('inv').hidden = $('quest').hidden = false;
       const keyItems = ['heart', 'charm', 'blade', 'key', 'letter', 'pie', 'locket'].filter(k => INV[k]).map(k => ITEMS[k] ? ITEMS[k].n : ITEMTXT[k]).join(', '), kinds = Object.keys(ITEMS).filter(id => INV[id] > 0).length, tot = Object.keys(ITEMS).filter(id => INV[id] > 0).reduce((a, id) => a + INV[id], 0);
       $('inv').textContent = `${HERO.name}   ${tr('Lv')} ${PROG.lvl}   ${tr('XP')} ${PROG.xp}/${PROG.lvl * 30}\n${tr('HP')} ${Math.ceil(PL.hp)}/${PL.maxhp}   ${tr('Coins')} ${INV.coins}\n${tr('Bag')}: ${tot} / ${kinds}  (I)   ${tr('Collection')} ${foundCount()}/54\n${tr('Karma')} ${PROG.karma}   ${tr('Village rep')} ${PROG.rep}\n${tr('Quests done')} ${PROG.count}/${GATE}  ${tr('Portal')}: ${tr(PROG.unlocked ? 'OPEN' : 'sealed')}\n${tr('Relics')} ${Object.keys(RELIC_DEF).filter(k => INV[k]).length}/8` + (keyItems ? '\n' + tr('Special') + ': ' + keyItems : '');
-      const act = Object.keys(Q).filter(id => state(id) === 'active'); $('quest').textContent = act.length ? tr('QUESTS') + '\n' + act.map(id => (isReady(id) ? '[' + tr('DONE') + '] ' : '- ') + Q[id].t + ': ' + (isReady(id) ? tr('report back') : tr(prog(id)))).join('\n') : tr('No active quests.\nTalk to the villagers (yellow markers on the map).');
+      const act = Object.keys(Q).filter(id => state(id) === 'active').sort((a, b) => isReady(b) - isReady(a)), line = id => (isReady(id) ? '[' + tr('DONE') + '] ' : '') + Q[id].t + ': ' + (isReady(id) ? tr('report back') : tr(prog(id))), esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'); $('quest').innerHTML = act.length ? act.slice(0, 3).map(id => `<div class="ql">${esc(line(id))}</div>`).join('') + (act.length > 3 ? `<div class="ql dim">${esc(tr('+' + (act.length - 3) + ' more (I)'))}</div>` : '') : `<div class="ql dim">${esc(tr('No active quests.'))}</div>`;
     }
   }
 });
@@ -1030,13 +1032,14 @@ const RES_TOTAL = () => Object.values(ITEMS).filter(i => CATS_RES.includes(i.cat
 function pickMsg(id, n, silent) { INV[id] = INV[id] || 0; const it = ITEMS[id], first = !PROG.found[id]; PROG.found[id] = 1; if (!silent) addXp(RAR[it.rar].xp * n); if (G.state === 'play') EN.popup('+' + n + ' ' + it.n, RAR[it.rar].col, PL.x, PL.y + 2.6, PL.z); if (first) toast(`New item! ${it.n} (${RAR[it.rar].n})  Collection ${foundCount()}/${RES_TOTAL()}`); }
 const dot = it => `<i class="dot" style="background:#${it.c.toString(16).padStart(6, '0')}"></i>`;
 const nm = id => `<span class="nm" style="color:${RAR[ITEMS[id].rar].col}">${ITEMS[id].n}</span>`;
-let bagTab = 'All', shopTab = 'Potions & Food';
-const CATS = { All: null, Resources: CATS_RES, Consumables: ['cons'], Gear: ['gear'], Relics: ['relic'], Collection: 'book' };
+let bagTab = 'Quests', shopTab = 'Potions & Food';
+const CATS = { Quests: 'quests', All: null, Resources: CATS_RES, Consumables: ['cons'], Gear: ['gear'], Relics: ['relic'], Collection: 'book' };
 const hintOf = i => i.cat === 'drop' ? MOB_OF[i.id] : tr(ZONE_HINT[i.zone] || '');
 function renderBag() {
   const b = $('bag'), st = EQ.stats(), tab = CATS[bagTab];
   let rows = '';
   if (tab === 'book') rows = Object.values(ITEMS).filter(i => CATS_RES.includes(i.cat)).map(i => PROG.found[i.id] ? `<div class="irow">${dot(i)}${nm(i.id)}<span class="ds">${i.desc}  |  ${hintOf(i)}</span><span class="pr">x${INV[i.id] || 0}</span></div>` : `<div class="irow" style="opacity:.6"><i class="dot" style="background:#333"></i><span class="nm">???</span><span class="ds">${tr('Hint')}: ${hintOf(i)}  (${RAR[i.rar].n})</span><span class="pr"></span></div>`).join('');
+  else if (tab === 'quests') { const act = Object.keys(Q).filter(id => state(id) === 'active').sort((a, c) => isReady(c) - isReady(a)); rows = act.length ? act.map(id => `<div class="irow"><span class="nm" style="width:230px;color:${isReady(id) ? '#8aff8a' : '#e8f0ff'}">${Q[id].t}</span><span class="ds">${isReady(id) ? tr('report back') : tr(prog(id))}</span><span class="pr">${Q[id].hidden ? '?' : ''}</span></div>`).join('') : `<p>${tr('No active quests.')}</p><p style="opacity:.8">${tr('Talk to the villagers (yellow markers on the map).')}</p>`; }
   else if (bagTab === 'Relics') rows = Object.keys(RELIC_DEF).map(id => `<div class="irow" style="${INV[id] ? '' : 'opacity:.55'}">${dot(ITEMS[id])}${INV[id] ? nm(id) : '<span class="nm">???</span>'}<span class="ds">${ITEMS[id].desc}</span><span class="pr">${INV[id] ? tr('owned') : ''}</span></div>`).join('') + `<p style="font-size:12px;opacity:.8">${tr('Relics are keys: sealed gates in other worlds open only for the right relic. Find them in Lyrenvale.')}</p>`;
   else { const ids = Object.keys(ITEMS).filter(id => INV[id] > 0 && (!tab || tab.includes(ITEMS[id].cat))); rows = ids.length ? ids.map(id => { const it = ITEMS[id], eq = EQUIP[it.slot] === id; return `<div class="irow">${dot(it)}${nm(id)}<span class="ds">${it.desc}</span><span class="pr">x${INV[id]}</span>${it.cat === 'cons' ? `<button data-a="use" data-id="${id}">${tr('Use')}</button>` : ''}${it.cat === 'gear' ? `<button data-a="eq" data-id="${id}">${tr(eq ? 'Unequip' : 'Equip')}</button>` : ''}</div>`; }).join('') : `<p>${tr('Nothing here yet. Gather resources with F, loot monsters, or visit the market.')}</p>`; }
   b.innerHTML = `<h3>${tr('BAG')}  |  ${tr('Coins')} ${INV.coins}  |  ${tr('Collection')} ${foundCount()}/${RES_TOTAL()}</h3><div class="tabs">${Object.keys(CATS).map(t => `<button data-t="${t}" class="${t === bagTab ? 'on' : ''}">${tr(t)}</button>`).join('')}</div>
