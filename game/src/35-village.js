@@ -2,17 +2,18 @@
 const VIL = { npcs: [], gath: [], act: [], anim: [], beacons: {} };
 const POI = { camp: { x: 110, z: 10, r: 17 }, ruins: { x: -115, z: 15, r: 19 }, tower: { x: 70, z: -100, r: 10 }, tree: { x: -60, z: -110, r: 12 }, cave: { x: 150, z: -120, r: 12 }, arena: { x: 0, z: -175, r: 21 }, pond: { x: 40, z: 75, r: 15 } };
 VIL.layout = def => { ROOM.pois = def.village ? Object.values(POI) : []; };
-const GK = { herb: { n: 'Moonherb', c: 0xb070ff, xp: 6, price: 3 }, mushroom: { n: 'Sunshroom', c: 0xff8a3a, xp: 8, price: 5 }, crystal: { n: 'Aether Crystal', c: 0x5ad0ff, xp: 14, price: 12 } };
 const T = (c, o) => R.toon(c, o), M = (geo, c, o = 0) => R.mesh(geo, c, o);
 function box(w, h, d, c, o = .02) { return M(new THREE.BoxGeometry(w, h, d), c, o); }
 VIL.house = (x, z, s, yaw, tall) => {
   const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y - .3, z); g.rotation.y = yaw; g.scale.setScalar(s);
-  const body = box(4, 3.2, 4, 0xb8743a); body.position.y = 1.6; g.add(body);
+  const body = R.mesh(new THREE.BoxGeometry(4, 3.2, 4), 0xd8a068, .02, { map: TEX.wood() }); body.position.y = 1.6; g.add(body);
   for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const p = box(.3, 3.4, .3, 0x6a3a1e, .015); p.position.set(px, 1.7, pz); g.add(p); }
   const band = box(4.1, .22, 4.1, 0x6a3a1e, .015); band.position.y = 2.2; g.add(band);
-  const rh = tall ? 7 : 4.8, roof = M(new THREE.ConeGeometry(3.7, rh, 4), 0x1f9a8e, .035); roof.rotation.y = Math.PI / 4; roof.position.y = 3.2 + rh / 2; g.add(roof);
+  const rh = tall ? 7 : 4.8, roof = R.mesh(new THREE.ConeGeometry(3.7, rh, 4), 0x2fb0a0, .035, { map: TEX.roof() }); roof.rotation.y = Math.PI / 4; roof.position.y = 3.2 + rh / 2; g.add(roof);
   const rim = M(new THREE.ConeGeometry(4.3, .9, 4), 0xe8803a, .03); rim.rotation.y = Math.PI / 4; rim.position.y = 3.35; g.add(rim);
   const fin = M(new THREE.ConeGeometry(.12, 1, 6), 0xffd86a, .02); fin.position.y = 3.2 + rh + .4; g.add(fin);
+  for (const sx of [-1, 1]) { const bm = box(.14, 3.2, .14, 0x5a2e14, .01); bm.position.set(sx * 1.2, 1.6, 2.06); bm.rotation.z = sx * .45; bm.scale.y = .9; g.add(bm); const sh = box(.38, 1.0, .08, 0x2fb0a0, .01); sh.position.set(sx * 2.05, 1.9, 2.02); g.add(sh); const fb = box(1.0, .3, .35, 0x7a4a24, .01); fb.position.set(sx * 1.4, 1.2, 2.2); g.add(fb); for (let f = 0; f < 4; f++) { const fl = M(new THREE.SphereGeometry(.12, 6, 6), [0xff9ad8, 0xffd86a, 0xb070ff, 0xff7a5a][f], 0); fl.position.set(sx * 1.4 - .35 + f * .23, 1.5, 2.2); g.add(fl); } }
+  const ch = R.mesh(new THREE.BoxGeometry(.7, 2, .7), 0xb0aca0, .02, { map: TEX.stone() }); ch.position.set(1.1, 3.2 + rh * .35, -.6); g.add(ch); 
   const door = box(1.2, 2, .2, 0x3a2010, .02); door.position.set(0, 1, 2.05); g.add(door);
   const arch = M(new THREE.CylinderGeometry(.6, .6, .2, 12, 1, false, 0, Math.PI), 0x3a2010, .02); arch.rotation.set(Math.PI / 2, 0, Math.PI / 2); arch.position.set(0, 2, 2.05); g.add(arch);
   for (const sx of [-1, 1]) { const w = box(.9, .9, .1, 0xffd070, .015); w.material = new THREE.MeshBasicMaterial({ color: 0xffcc66 }); w.position.set(sx * 1.4, 1.9, 2.03); g.add(w); }
@@ -22,11 +23,11 @@ VIL.house = (x, z, s, yaw, tall) => {
 };
 VIL.tree = (x, z, s, rnd) => {
   const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y - .2, z); g.scale.setScalar(s);
-  const trunk = M(new THREE.CylinderGeometry(.55, 1.0, 7, 8), 0x7a5238, .03); trunk.position.y = 3.5; trunk.rotation.z = (rnd() - .5) * .15; g.add(trunk);
+  const trunk = R.mesh(new THREE.CylinderGeometry(.55, 1.0, 7, 8), 0x9a6a44, .03, { map: TEX.wood() }); trunk.position.y = 3.5; trunk.rotation.z = (rnd() - .5) * .15; g.add(trunk);
   for (let i = 0; i < 3; i++) { const b = M(new THREE.CylinderGeometry(.18, .3, 3, 6), 0x7a5238, 0); b.position.set((i - 1) * 1.2, 6, 0); b.rotation.z = (i - 1) * -.7; g.add(b); }
   const gr = [0x2f9a46, 0x3fb256, 0x238a3e, 0x55c466];
-  for (let i = 0; i < 11; i++) { const r = 2 + rnd() * 1.6, b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), T(gr[Math.floor(rnd() * 4)])); b.position.set((rnd() - .5) * 7, 7 + rnd() * 3.5, (rnd() - .5) * 7); b.castShadow = true; g.add(b); }
-  ROOM.colliders.push({ x, z, r: .9 * s }); return g;
+  const pals = [[0x2f8a42, 0x7ad04a], [0x3a9a4a, 0x9ae060], [0x238a46, 0x62c455], [0x4aa650, 0xb4ee70]]; for (let i = 0; i < 11; i++) { const r = 2 + rnd() * 1.6; FOL.crown(x + (rnd() - .5) * 7 * s, y + (7 + rnd() * 3.5) * s, z + (rnd() - .5) * 7 * s, r * s, rnd, pals[Math.floor(rnd() * 4)], Math.round(r * r * 5.5)); }
+  ROOM.colliders.push({ x, z, r: .9 * s }); const st = { t: 0 }; VIL.act.push({ x, z, r: 2.6 * s, label: () => G.t > st.t ? 'Chop tree for wood' : null, fn: () => { st.t = G.t + 60; const w = ['oaklog', 'birch', 'willow', 'elderbark', 'resin', 'spiritwood'], wt = [30, 20, 20, 14, 12, 4]; let q = G.hash(x | 0, z | 0, G.frame) % 100, i = 0; while (i < 5 && (q -= wt[i]) >= 0) i++; INV[w[i]] = (INV[w[i]] || 0) + 1 + (G.frame % 2); pickMsg(w[i], 1 + (G.frame % 2)); } }); return g;
 };
 VIL.banner = (x, z, c) => { const g = new THREE.Group(), y = ROOM.height(x, z); g.position.set(x, y, z); const pole = M(new THREE.CylinderGeometry(.06, .08, 3.6, 6), 0x6a3a1e, .01); pole.position.y = 1.8; const f = new THREE.Mesh(new THREE.PlaneGeometry(.9, 1.7), new THREE.MeshToonMaterial({ color: c, side: THREE.DoubleSide, gradientMap: R.toonGrad })); f.position.set(.5, 2.6, 0); const top = M(new THREE.SphereGeometry(.12, 8, 8), 0xffd86a, 0); top.position.y = 3.7; g.add(pole, f, top); return g; };
 VIL.stall = (x, z) => {
@@ -38,14 +39,19 @@ VIL.stall = (x, z) => {
   const crate = box(.9, .9, .9, 0x8a5a2a); crate.position.set(2.7, .45, .8); const crate2 = box(.8, .8, .8, 0x9a6a30); crate2.position.set(-2.8, .4, .9); g.add(crate, crate2);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; }); ROOM.colliders.push({ x, z: z + .6, r: 2.2 }); return g;
 };
-VIL.stairs = g => { for (const e of ROOM.edges) for (let i = 0; i < 10; i++) { const z = -(e - 4 + i * .8 + .4), s = box(5, .3, .85, 0xb8bcc6, .015); s.position.set(0, ROOM.height(0, z) - .02, z); s.receiveShadow = true; g.add(s); } };
-VIL.gather = (kind, x, z) => {
-  const g = new THREE.Group(), y = ROOM.height(x, z), k = GK[kind]; g.position.set(x, y, z);
-  if (kind === 'herb') { for (let i = 0; i < 4; i++) { const l = M(new THREE.ConeGeometry(.09, .7, 5), 0x3fb256, 0); l.position.set((i - 1.5) * .12, .35, 0); l.rotation.z = (i - 1.5) * .25; g.add(l); } const f = M(new THREE.SphereGeometry(.2, 8, 8), k.c, .02); f.position.y = .85; f.material.emissive = new THREE.Color(k.c).multiplyScalar(.35); g.add(f); }
-  else if (kind === 'mushroom') { const st = M(new THREE.CylinderGeometry(.12, .16, .5, 8), 0xf4e8d0, .02); st.position.y = .25; const cap = M(new THREE.SphereGeometry(.42, 12, 8, 0, 6.3, 0, 1.6), k.c, .02); cap.position.y = .5; g.add(st, cap); }
-  else { const c = M(new THREE.OctahedronGeometry(.45), k.c, .02); c.scale.y = 1.7; c.position.y = .8; c.material.emissive = new THREE.Color(k.c).multiplyScalar(.6); g.add(c); }
+VIL.stairs = g => { for (const e of ROOM.edges) for (let i = 0; i < 10; i++) { const z = -(e - 4 + i * .8 + .4), s = R.mesh(new THREE.BoxGeometry(5, .3, .85), 0xa4a8b4, .015, { map: TEX.stone() }); s.position.set(0, ROOM.height(0, z) - .02, z); s.receiveShadow = true; g.add(s); } };
+VIL.gather = (id, x, z) => {
+  const g = new THREE.Group(), y = ROOM.height(x, z), it = ITEMS[id], k = it.c, glowy = it.rar !== 'c'; g.position.set(x, y, z);
+  const em = (m, f = .4) => { m.material.emissive = new THREE.Color(k).multiplyScalar(f); return m; };
+  if (it.cat === 'plant') { for (let i = 0; i < 4; i++) { const l = M(new THREE.ConeGeometry(.09, .7, 5), 0x3fb256, 0); l.position.set((i - 1.5) * .12, .35, 0); l.rotation.z = (i - 1.5) * .25; g.add(l); } const fl = em(M(new THREE.SphereGeometry(.2, 8, 8), k, .02), glowy ? .6 : .25); fl.position.y = .85; g.add(fl); }
+  else if (it.cat === 'mushroom') { const st = M(new THREE.CylinderGeometry(.12, .16, .5, 8), 0xf4e8d0, .02); st.position.y = .25; const cap = em(M(new THREE.SphereGeometry(.42, 12, 8, 0, 6.3, 0, 1.6), k, .02), glowy ? .5 : .15); cap.position.y = .5; g.add(st, cap); }
+  else if (it.cat === 'food') { const b = M(new THREE.SphereGeometry(.6, 10, 8), 0x2f8a46, .02); b.scale.y = .75; b.position.y = .45; g.add(b); for (let i = 0; i < 6; i++) { const f = M(new THREE.SphereGeometry(.11, 8, 6), k, 0); f.position.set(Math.cos(i * 1.1) * .45, .5 + (i % 2) * .2, Math.sin(i * 1.1) * .45); g.add(f); } }
+  else if (it.cat === 'ore') { const r = M(new THREE.DodecahedronGeometry(.6), id === 'coal' ? 0x2a2a30 : 0x7a7a88, .02); r.scale.y = .8; r.position.y = .4; g.add(r); for (let i = 0; i < 3; i++) { const c = em(M(new THREE.OctahedronGeometry(.2), k, .01), id === 'coal' ? 0 : .5); c.scale.y = 1.8; c.position.set(Math.cos(i * 2.1) * .35, .75, Math.sin(i * 2.1) * .35); c.rotation.z = (i - 1) * .4; g.add(c); } }
+  else if (it.cat === 'wood') { const l = M(new THREE.CylinderGeometry(.17, .2, 1.3, 8), k, .02); l.rotation.z = Math.PI / 2; l.position.y = .2; const e = M(new THREE.CircleGeometry(.16, 8), 0xe8c898, 0); e.rotation.y = Math.PI / 2; e.position.set(.66, .2, 0); g.add(l, e); if (glowy) em(l, .35); }
+  else { const m = em(M(new THREE.SphereGeometry(.35, 8, 6), k, .02), glowy ? .4 : 0); m.scale.y = id === 'spidersilk' ? .15 : .55; m.position.y = .2; g.add(m); if (id === 'feather') { const f = M(new THREE.ConeGeometry(.08, .7, 4), 0xffffff, .01); f.position.y = .5; f.rotation.z = .5; g.add(f); } }
+  if (it.rar === 'r' || it.rar === 'e') { const s = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 6), new THREE.MeshBasicMaterial({ color: it.rar === 'e' ? 0xd08aff : 0x9ad8ff })); g.add(s); VIL.anim.push(t => s.position.set(Math.cos(t * 2 + x) * .5, .9 + Math.sin(t * 3 + x) * .3, Math.sin(t * 2 + x) * .5)); }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { kind, x, z, mesh: g, alive: true, t: 0 };
+  return { id, kind: id, x, z, mesh: g, alive: true, t: 0 };
 };
 VIL.tag = (text, col = '#ffffff') => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'); x.font = 'bold 30px system-ui'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#1a1030'; x.strokeText(text, 128, 42); x.fillStyle = col; x.fillText(text, 128, 42); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); s.scale.set(3.2, .8, 1); s.renderOrder = 20; return s; };
 VIL.npc = (g, name, role, x, z, app) => {
@@ -67,21 +73,18 @@ VIL.build = (def, g, rnd) => {
     const N = 260, fl = new THREE.InstancedMesh(new THREE.ConeGeometry(.12, .5, 5), T(0xffffff), N), cols = [0xff9ad8, 0xffd86a, 0xb070ff, 0xffffff, 0xff7a5a], m = new THREE.Matrix4(); let k = 0;
     for (let i = 0; i < N; i++) { const x = (r() - .5) * 80, z = 18 - r() * 90; if (Math.abs(x) < 4.5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + .5)) continue; if (Math.abs(ROOM.height(x, z + 1) - ROOM.height(x, z)) > .5) continue; m.makeTranslation(x, ROOM.height(x, z) + .25, z); fl.setMatrixAt(k, m); fl.setColorAt(k, new THREE.Color(cols[i % 5])); k++; }
     fl.count = k; g.add(fl);
-    const bu = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), T(0x2f8a46), 90); k = 0;
-    for (let i = 0; i < 90; i++) { const x = (r() - .5) * 90, z = 16 - r() * 90; if (Math.abs(x) < 5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; const s = .6 + r() * .9; m.compose(new THREE.Vector3(x, ROOM.height(x, z) + s * .45, z), new THREE.Quaternion(), new THREE.Vector3(s * 1.2, s * .8, s * 1.2)); bu.setMatrixAt(k++, m); }
-    bu.count = k; bu.castShadow = true; g.add(bu);
+    for (let i = 0; i < 110; i++) { const x = (r() - .5) * 90, z = 16 - r() * 90; if (Math.abs(x) < 5 || ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2)) continue; const s = .8 + r() * 1.0; FOL.crown(x, ROOM.height(x, z) + s * .7, z, s * 1.3, r, [[0x2a7a42, 0x6ac050], [0x3a8a46, 0x8ad45a]][i % 2], 16); }
     VIL.pois(g, r);
     VIL.npcs.push(VIL.npc(g, 'Captain Rowan', 'guard', 8, 12, { race: 'human', cls: 'warrior', gender: 'm', hairStyle: 4, hair: '#3a3a4a', eyes: '#ff9a3a', skin: '#f0c8a8', outfit: '#4a6ac8', build: 1.15 }));
     VIL.npcs.push(VIL.npc(g, 'Elder Lyra', 'elder', -7, -3, { race: 'elf', hair: '#e8f0ff', eyes: '#7affc8', skin: '#ffe0c8', outfit: '#2fa88e', hairStyle: 3, gender: 'f' }));
     VIL.npcs.push(VIL.npc(g, 'Merchant Tobin', 'merchant', 9, -15.2, { race: 'dwarf', hair: '#c86a2a', eyes: '#5a3a1a', skin: '#f0c0a0', outfit: '#d84a6a', hairStyle: 0, gender: 'm', height: .92, build: 1.2 }));
   }
-  // gatherables: scattered by seed so every room has something to collect
-  const n = def.village ? 80 : 26, W = def.village ? [[-120, 120], [-170, 150]] : [[-ROOM.size * .8, ROOM.size * .8], [-ROOM.size * .8, ROOM.size * .8]];
-  for (let i = 0; i < n; i++) {
-    const x = W[0][0] + r() * (W[0][1] - W[0][0]), z = W[1][0] + r() * (W[1][1] - W[1][0]); if (Math.hypot(x, z) < 6 || Math.abs(x) < 4 && def.village) continue;
-    if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2) || ROOM.pois.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 2)) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue;
-    const q = r(), kind = q < .45 ? 'herb' : q < .8 ? 'mushroom' : 'crystal', e = VIL.gather(kind, x, z); g.add(e.mesh); VIL.gath.push(e);
-  }
+  // gatherables: every gatherable item has a home zone; each item is guaranteed at least twice, plus rarity-weighted extras
+  const ZONES = def.village ? { meadow: () => [(r() - .5) * 200, -25 + r() * 165], forest: () => [(r() - .5) * 220, -170 + r() * 125], rocks: () => { const c = [[150, -120], [70, -100], [-70, -60], [110, -30], [-130, -80]][Math.floor(r() * 5)], a = r() * 6.28, d = 6 + r() * 26; return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d]; }, ruins: () => { const a = r() * 6.28, d = 8 + r() * 24; return [POI.ruins.x + Math.cos(a) * d, POI.ruins.z + Math.sin(a) * d]; }, camp: () => { const a = r() * 6.28, d = 8 + r() * 22; return [POI.camp.x + Math.cos(a) * d, POI.camp.z + Math.sin(a) * d]; }, pond: () => { const a = r() * 6.28, d = 8 + r() * 14; return [POI.pond.x + Math.cos(a) * d, POI.pond.z + Math.sin(a) * d]; } } : { meadow: () => [(r() - .5) * ROOM.size * 1.6, (r() - .5) * ROOM.size * 1.6] };
+  const pool = Object.values(ITEMS).filter(i => !['cons', 'gear', 'drop', 'water'].includes(i.cat)).filter(i => ZONES[i.zone] || !def.village), extras = { meadow: 70, forest: 60, rocks: 36, ruins: 14, camp: 12, pond: 0 };
+  const place = (it, zone) => { for (let t = 0; t < 12; t++) { const [x, z] = (ZONES[zone] || ZONES.meadow)(); if (Math.abs(x) > ROOM.size - 6 || Math.abs(z) > ROOM.size - 6) continue; if (Math.hypot(x, z) < 5 || (def.village && Math.abs(x) < 4 && z < 2 && z > -60)) continue; if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2) || ROOM.pois.some(q => Math.hypot(x - q.x, z - q.z) < q.r - 3 && zone !== 'ruins' && zone !== 'camp')) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue; const e = VIL.gather(it.id, x, z); g.add(e.mesh); VIL.gath.push(e); return; } };
+  for (const it of pool) for (let i = 0; i < (def.village ? (it.rar === 'e' ? 1 : 2) : 1); i++) place(it, it.zone);
+  const wsum = zone => pool.filter(i => i.zone === zone || !def.village); for (const zone in (def.village ? extras : { meadow: 60 })) { const list = wsum(zone), tot = list.reduce((a, i) => a + RAR[i.rar].w, 0); for (let n = 0; n < (def.village ? extras[zone] : 60); n++) { let q = r() * tot, pick = list[0]; for (const i of list) { q -= RAR[i.rar].w; if (q <= 0) { pick = i; break; } } place(pick, zone); } }
 };
 
 const glow = (c, geo) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c }));
@@ -121,6 +124,7 @@ VIL.pois = (g, r) => {
   // pond + hidden chest
   { const c = P.pond, y = flat(c.x, c.z), w = new THREE.Mesh(new THREE.CircleGeometry(9, 28), new THREE.MeshToonMaterial({ color: 0x4ab0e8, transparent: true, opacity: .8, gradientMap: R.toonGrad })); w.rotation.x = -Math.PI / 2; w.position.set(c.x, y + .12, c.z); g.add(w); VIL.anim.push(t => w.material.opacity = .72 + Math.sin(t * 1.5) * .06);
     for (let i = 0; i < 7; i++) { const lp = M(new THREE.CylinderGeometry(.6, .6, .05, 10), 0x4fc060, 0); lp.position.set(c.x + Math.cos(i * 2.3) * 5, y + .16, c.z + Math.sin(i * 2.3) * 5); g.add(lp); } }
+  for (const [px, pz] of [[POI.pond.x - 9, POI.pond.z + 1], [POI.pond.x + 1, POI.pond.z + 9]]) { const st = { t: 0 }; VIL.act.push({ x: px, z: pz, r: 3.2, label: () => G.t > st.t ? 'Fish and collect water' : null, fn: () => { st.t = G.t + 7; const list = Object.values(ITEMS).filter(i => i.cat === 'water'), tot = list.reduce((a, i) => a + RAR[i.rar].w, 0); let q = G.hash(px | 0, G.frame) % tot, pick = list[0]; for (const i of list) { q -= RAR[i.rar].w; if (q < 0) { pick = i; break; } } INV[pick.id] = (INV[pick.id] || 0) + 1; pickMsg(pick.id, 1); } }); }
   VIL.chest(g, 84, -116, 'tower'); VIL.chest(g, 49, 84, 'pond'); VIL.chest(g, -133, 33, 'ruins');
   // Mira's locket (visible only during the hidden quest)
   { const x = 34, z = 64, y = flat(x, z), l = glow(0xffe0f8, new THREE.OctahedronGeometry(.35)); l.position.set(x, y + .9, z); g.add(l); VIL.anim.push(t => { l.visible = !!(PROG.q.mira && PROG.q.mira.s === 'active' && !INV.locket); l.rotation.y = t * 2; });

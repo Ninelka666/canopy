@@ -12,7 +12,7 @@ G.use('player', {
     if (G.state !== 'play') return;
     const k = G.keys, ix = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), iz = (k.KeyS ? 1 : 0) - (k.KeyW ? 1 : 0);
     if (k.ArrowLeft || k.KeyQ) G.camYaw += 2 * dt; if (k.ArrowRight || k.KeyE) G.camYaw -= 2 * dt;
-    const sprint = k.ShiftLeft && PL.stamina > 1 && (ix || iz), sp = (sprint ? 10 : 6) * (PL.block ? .5 : 1), c = Math.cos(G.camYaw), s = Math.sin(G.camYaw);
+    const sprint = k.ShiftLeft && PL.stamina > 1 && (ix || iz), sp = (sprint ? 10 : 6) * (PL.block ? .5 : 1) * (1 + EQ.stats().spd), c = Math.cos(G.camYaw), s = Math.sin(G.camYaw);
     let wx = ix * c + iz * s, wz = -ix * s + iz * c; const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
     PL.rollCd -= dt;
     if (k.Space && PL.roll <= 0 && PL.rollCd <= 0 && PL.stamina >= 20) { PL.roll = .4; PL.rollCd = .8; PL.stamina -= 20; PL.rvx = ix || iz ? wx : Math.sin(PL.face); PL.rvz = ix || iz ? wz : Math.cos(PL.face); }
@@ -32,7 +32,7 @@ G.use('player', {
     if (G.keyPressed('Minus')) UI.go(Math.max(1, G.roomFloor - 1), 1);
     }
     UI.hud();
-    if (G.keyPressed('KeyH') && INV.salve > 0 && PL.hp < 100) { INV.salve--; PL.hp = Math.min(100, PL.hp + 30); toast('Healing Salve used'); }
+    if (G.keyPressed('KeyH')) useItem('salve');
   }
 });
 function animate(moving, P = HERO.parts) {

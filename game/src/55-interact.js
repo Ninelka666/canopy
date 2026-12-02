@@ -1,10 +1,10 @@
 // STAGE 2 / interact: gathering, inventory, XP, karma/reputation, quest engine (gather, hunt, boss, deliver, explore, hidden), dialogue, trading, portal gate
-const INV = { herb: 0, mushroom: 0, crystal: 0, coins: 20, salve: 1 };
+const INV = { coins: 20, salve: 2, bread: 2 };
 const PROG = { lvl: 1, xp: 0, karma: 0, rep: 0, q: {}, count: 0, unlocked: false, chests: {} };
 const GATE = 10;
 const Q = {
-  herb: { t: 'Herb Gathering', giver: 'elder', kind: 'gather', need: { herb: 5 }, coins: 40, xp: 40, req: [], offer: 'Welcome, traveler. The Tower woke the old grove and my potions are running low.\nBring me 5 Moonherbs (purple flowers).', ready: 'Wonderful, these are fresh!' },
-  treasure: { t: 'Treasures of the Grove', giver: 'elder', kind: 'gather', need: { mushroom: 3, crystal: 2 }, coins: 90, xp: 90, choice: 1, req: ['herb'], offer: 'The village shrine needs 3 Sunshrooms (orange) and 2 Aether Crystals (blue). Search the plateau and the fields.', ready: 'You found them! The shrine will shine again.\nThe village is poor. Will you donate half your reward?' },
+  herb: { t: 'Herb Gathering', giver: 'elder', kind: 'gather', need: { moonherb: 5 }, coins: 40, xp: 40, req: [], offer: 'Welcome, traveler. The Tower woke the old grove and my potions are running low.\nBring me 5 Moonherbs (purple flowers on the meadows).', ready: 'Wonderful, these are fresh!' },
+  treasure: { t: 'Treasures of the Grove', giver: 'elder', kind: 'gather', need: { sunshroom: 3, aether: 2 }, coins: 90, xp: 90, choice: 1, req: ['herb'], offer: 'The village shrine needs 3 Sunshrooms (orange) and 2 Aether Crystals (blue). Sunshrooms grow in the forest, crystals in rocky places near the cliffs and the cave.', ready: 'You found them! The shrine will shine again.\nThe village is poor. Will you donate half your reward?' },
   letter: { t: "Lyra's Letter", giver: 'elder', kind: 'deliver', to: 'merchant', coins: 35, xp: 35, req: ['herb'], offer: 'Take this sealed letter to Merchant Tobin at the market stall. Do not open it.' },
   tower: { t: 'Eyes on the Watchtower', giver: 'elder', kind: 'reach', at: 'tower', label: 'the Watchtower', coins: 75, xp: 80, req: ['letter'], offer: 'Scout the old Watchtower on the northern plateau (a golden beam will mark it) and report what you see.', ready: 'So the tower still stands. Good news.' },
   cave: { t: 'The Whispering Cave', giver: 'elder', kind: 'reach', at: 'cave', label: 'the Whispering Cave', coins: 90, xp: 100, req: ['tower'], offer: 'Far to the north-east lies a cave that hums with blue light. Find it (a golden beam will mark it) and come back.', ready: 'Aether crystals everywhere... then the stories are true.' },
@@ -13,7 +13,7 @@ const Q = {
   goblin: { t: 'Clear the Goblin Camp', giver: 'guard', kind: 'kill', mon: ['goblin', 'chief'], n: 8, coins: 120, xp: 140, req: ['wolf'], offer: 'Goblins raided a cart. Their camp is to the EAST. Slay 8 goblins, their Chief is tough. Block with B, strike with J, and use K for your special.', ready: 'The camp is broken! The village owes you.' },
   skeleton: { t: 'Restless Bones', giver: 'guard', kind: 'kill', mon: ['skeleton'], n: 5, coins: 110, xp: 130, req: ['goblin'], offer: 'Skeletons rise in the western ruins. Destroy 5. Light magic and holy strikes work best.', ready: 'May they rest in peace.' },
   boss: { t: 'The Grove Guardian', giver: 'guard', kind: 'kill', mon: ['boss'], n: 1, coins: 300, xp: 320, req: ['skeleton'], offer: 'Far north on the plateau sleeps the Grove Guardian, an ancient treant. It slams the ground and charges. When hurt it calls slimes. Beat it and you are a hero.', ready: 'You felled the Guardian! Legends will be told.' },
-  d_gather: { t: 'Daily: Bountiful Harvest', giver: 'elder', kind: 'gather', need: { herb: 8 }, coins: 60, xp: 50, daily: 1, req: [], offer: 'A new day, a new order! The healers need 8 Moonherbs. This returns every day.', ready: 'Perfect, the healers will be glad.' },
+  d_gather: { t: 'Daily: Bountiful Harvest', giver: 'elder', kind: 'gather', need: { moonherb: 8 }, coins: 60, xp: 50, daily: 1, req: [], offer: 'A new day, a new order! The healers need 8 Moonherbs. This returns every day.', ready: 'Perfect, the healers will be glad.' },
   d_hunt: { t: 'Daily: Patrol', giver: 'guard', kind: 'kill', mon: 'any', n: 5, coins: 70, xp: 70, daily: 1, req: [], offer: 'Patrol the wilds today: defeat any 5 monsters. New orders every day.', ready: 'Good patrol. Here is your coin.' },
   chests: { t: "Treasure Hunter's Trail", hidden: 1, kind: 'chests', n: 3, coins: 220, xp: 220, item: 'charm' },
   mira: { t: "Mira's Locket", hidden: 1, kind: 'locket', coins: 130, xp: 160, karma: 3 },
@@ -24,11 +24,11 @@ const day = () => Math.floor(G.t / G.DAY);
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 3000); }
 function addXp(n) { PROG.xp += n; while (PROG.xp >= PROG.lvl * 30) { PROG.xp -= PROG.lvl * 30; PROG.lvl++; PL.hp = PL.maxhp; toast('LEVEL UP! You are level ' + PROG.lvl); } }
 function dlg(name, text, btns) { G.state = 'dialog'; const d = $('dlg'); d.hidden = false; d.innerHTML = `<b>${name}</b><p>${text}</p>`; for (const b of btns) { const e = document.createElement('button'); e.textContent = b.label; e.onclick = b.fn; d.appendChild(e); } }
-function closeDlg() { $('dlg').hidden = true; if (G.state === 'dialog') G.state = 'play'; }
+function closeDlg() { $('dlg').hidden = true; $('shop').hidden = true; $('bag').hidden = true; if (['dialog', 'shop', 'bag'].includes(G.state)) G.state = 'play'; }
 function state(id) { const s = PROG.q[id]; if (!s) return 'none'; if (s.s === 'done') return Q[id].daily && s.day !== day() ? 'none' : 'done'; return s.s; }
 const avail = id => !Q[id].hidden && state(id) === 'none' && Q[id].req.every(r => state(r) === 'done');
 function isReady(id) { const q = Q[id], s = PROG.q[id]; if (state(id) !== 'active') return false; if (q.kind === 'gather') return Object.entries(q.need).every(([k, v]) => INV[k] >= v); if (q.kind === 'kill') return s.n >= q.n; if (q.kind === 'reach') return !!s.reached; return false; }
-function prog(id) { const q = Q[id], s = PROG.q[id] || {}; if (q.kind === 'gather') return Object.entries(q.need).map(([k, v]) => `${GK[k].n} ${Math.min(INV[k], v)}/${v}`).join(', '); if (q.kind === 'kill') return `${q.mon === 'any' ? 'Monsters' : q.mon[0] === 'goblin' ? 'Goblins' : q.mon[0] === 'boss' ? 'Guardian' : q.mon[0] + 's'} ${Math.min(s.n || 0, q.n)}/${q.n}`; if (q.kind === 'reach') return s.reached ? 'Report back' : 'Find ' + q.label; if (q.kind === 'deliver') return 'Deliver to Merchant Tobin'; if (q.kind === 'chests') return `Hidden chests ${Object.keys(PROG.chests).filter(k => k !== 'secret').length}/3`; if (q.kind === 'locket') return INV.locket ? 'Return the locket to Mira (night)' : "Find Mira's Locket"; if (q.kind === 'secret') return INV.key ? 'Find the lock that fits the Old Key' : 'Find the key'; return ''; }
+function prog(id) { const q = Q[id], s = PROG.q[id] || {}; if (q.kind === 'gather') return Object.entries(q.need).map(([k, v]) => `${GK[k].n} ${Math.min(INV[k] || 0, v)}/${v}`).join(', '); if (q.kind === 'kill') return `${q.mon === 'any' ? 'Monsters' : q.mon[0] === 'goblin' ? 'Goblins' : q.mon[0] === 'boss' ? 'Guardian' : q.mon[0] + 's'} ${Math.min(s.n || 0, q.n)}/${q.n}`; if (q.kind === 'reach') return s.reached ? 'Report back' : 'Find ' + q.label; if (q.kind === 'deliver') return 'Deliver to Merchant Tobin'; if (q.kind === 'chests') return `Hidden chests ${Object.keys(PROG.chests).filter(k => k !== 'secret').length}/3`; if (q.kind === 'locket') return INV.locket ? 'Return the locket to Mira (night)' : "Find Mira's Locket"; if (q.kind === 'secret') return INV.key ? 'Find the lock that fits the Old Key' : 'Find the key'; return ''; }
 function accept(id) { PROG.q[id] = { s: 'active', n: 0, day: day() }; if (Q[id].kind === 'deliver') INV.letter = 1; closeDlg(); toast('Quest accepted: ' + Q[id].t); }
 function complete(id, donate) {
   const q = Q[id]; if (q.kind === 'gather') for (const k in q.need) INV[k] -= q.need[k]; if (q.kind === 'deliver') INV.letter = 0;
@@ -57,14 +57,12 @@ function giverTalk(role, name) {
   for (const id of av.slice(0, 3)) btns.push({ label: 'Quest: ' + Q[id].t, fn: () => dlg(name, Q[id].offer + `\n\nReward: ${Q[id].coins} coins, ${Q[id].xp} XP`, [{ label: 'Accept', fn: () => accept(id) }, { label: 'Not now', fn: closeDlg }]) });
   btns.push({ label: 'Leave', fn: closeDlg }); dlg(name, text, btns);
 }
-const price = k => Math.max(1, Math.round(GK[k].price * (.8 + .4 * ((G.hash(day(), k.length * 7) % 100) / 100))));
 function merchantTalk(msg) {
   const N = 'Merchant Tobin', btns = [];
   if (state('letter') === 'active') btns.push({ label: "Deliver Lyra's letter", fn: () => { complete('letter'); } });
-  for (const k in GK) if (INV[k] > 0) btns.push({ label: `Sell all ${GK[k].n} (${INV[k]}) for ${INV[k] * price(k)}`, fn: () => { INV.coins += INV[k] * price(k); INV[k] = 0; merchantTalk('Pleasure doing business!'); } });
-  btns.push({ label: 'Buy Healing Salve (15)', fn: () => { if (INV.coins >= 15) { INV.coins -= 15; INV.salve++; merchantTalk('A fine salve. Press H to use it.'); } else merchantTalk('Not enough coins.'); } });
+  btns.push({ label: 'Open the market (buy and sell)', fn: openShop });
   btns.push({ label: 'Ask for rumors', fn: () => merchantTalk('"' + RUMORS[rumor++ % RUMORS.length] + '"') }); btns.push({ label: 'Leave', fn: closeDlg });
-  dlg(N, (msg || 'Fresh prices today! They change every day.') + `\n\nCoins: ${INV.coins}  |  Today: Moonherb ${price('herb')}, Sunshroom ${price('mushroom')}, Crystal ${price('crystal')}`, btns);
+  dlg(N, msg || 'Welcome to my market! Potions, food, gear and materials. I buy anything you gather.', btns);
 }
 function ghostTalk() {
   const N = 'Mira (ghost)', st = state('mira');
@@ -81,7 +79,7 @@ let near = null;
 G.use('interact', {
   update(dt) {
     const play = G.state === 'play'; near = null; let bd = 1e9; const cand = (d, o) => { if (d < bd) { bd = d; near = o; } };
-    for (const e of VIL.gath) { if (!e.alive) { if (G.t > e.t) { e.alive = true; e.mesh.visible = true; } continue; } e.mesh.rotation.y = G.t * .8 + e.x; e.mesh.position.y = ROOM.height(e.x, e.z) + (e.kind === 'crystal' ? Math.sin(G.t * 2 + e.x) * .12 : 0); const d = Math.hypot(PL.x - e.x, PL.z - e.z); if (play && d < 2.4) cand(d, { label: 'Gather ' + GK[e.kind].n, fn: () => { e.alive = false; e.mesh.visible = false; e.t = G.t + 50; INV[e.kind]++; addXp(GK[e.kind].xp); toast('+1 ' + GK[e.kind].n); } }); }
+    for (const e of VIL.gath) { if (!e.alive) { if (G.t > e.t) { e.alive = true; e.mesh.visible = true; } continue; } e.mesh.rotation.y = G.t * .8 + e.x; const d = Math.hypot(PL.x - e.x, PL.z - e.z); if (play && d < 2.4) cand(d, { label: 'Gather ' + ITEMS[e.id].n + ' (' + RAR[ITEMS[e.id].rar].n + ')', fn: () => { e.alive = false; e.mesh.visible = false; e.t = G.t + (ITEMS[e.id].rar === 'c' ? 50 : 100); const n = ITEMS[e.id].rar === 'c' && G.frame % 3 === 0 ? 2 : 1; INV[e.id] = (INV[e.id] || 0) + n; pickMsg(e.id, n); } }); }
     for (const n of VIL.npcs) {
       const d = Math.hypot(PL.x - n.x, PL.z - n.z); if (d < 9 && n.mesh.visible) n.mesh.rotation.y = Math.atan2(PL.x - n.x, PL.z - n.z); animate(0, n.a.parts);
       const ids = n.role === 'elder' || n.role === 'guard' ? Object.keys(Q).filter(id => Q[id].giver === n.role) : []; n.mark.visible = ids.some(id => avail(id) || isReady(id)); n.mark.position.set(n.x, n.y + 3.6 + Math.sin(G.t * 3) * .2, n.z);
@@ -94,8 +92,8 @@ G.use('interact', {
     if (play && G.keyPressed('KeyF')) { if (near) near.fn(); } else if (!play) G.keyPressed('KeyF');
     if (G.state === 'play' || G.state === 'dialog') {
       $('inv').hidden = $('quest').hidden = false;
-      const keyItems = ['heart', 'charm', 'blade', 'key', 'letter', 'locket'].filter(k => INV[k]).map(k => ITEMTXT[k]).join(', ');
-      $('inv').textContent = `${HERO.name}   Lv ${PROG.lvl}   XP ${PROG.xp}/${PROG.lvl * 30}\nHP ${Math.ceil(PL.hp)}/${PL.maxhp}   Coins ${INV.coins}   Salves ${INV.salve}\nMoonherb ${INV.herb}  Sunshroom ${INV.mushroom}  Crystal ${INV.crystal}\nKarma ${PROG.karma}   Village rep ${PROG.rep}\nQuests done ${PROG.count}/${GATE}  Portal: ${PROG.unlocked ? 'OPEN' : 'sealed'}` + (keyItems ? '\nItems: ' + keyItems : '');
+      const keyItems = ['heart', 'charm', 'blade', 'key', 'letter', 'locket'].filter(k => INV[k]).map(k => ITEMS[k] ? ITEMS[k].n : ITEMTXT[k]).join(', '), kinds = Object.keys(ITEMS).filter(id => INV[id] > 0).length, tot = Object.keys(ITEMS).filter(id => INV[id] > 0).reduce((a, id) => a + INV[id], 0);
+      $('inv').textContent = `${HERO.name}   Lv ${PROG.lvl}   XP ${PROG.xp}/${PROG.lvl * 30}\nHP ${Math.ceil(PL.hp)}/${PL.maxhp}   Coins ${INV.coins}\nBag: ${tot} items, ${kinds} kinds  (I)\nKarma ${PROG.karma}   Village rep ${PROG.rep}\nQuests done ${PROG.count}/${GATE}  Portal: ${PROG.unlocked ? 'OPEN' : 'sealed'}` + (keyItems ? '\nSpecial: ' + keyItems : '');
       const act = Object.keys(Q).filter(id => state(id) === 'active'); $('quest').textContent = act.length ? 'QUESTS\n' + act.map(id => (isReady(id) ? '[DONE] ' : '- ') + Q[id].t + ': ' + (isReady(id) ? 'report back' : prog(id))).join('\n') : 'No active quests.\nTalk to Elder Lyra and Captain Rowan.';
     }
   }

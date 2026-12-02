@@ -12,9 +12,7 @@ HERO.build3d = (A = HERO) => {
   const head = new THREE.Group(); head.position.y = 1.78; g.add(head); P.head = head;
   const face = box(new THREE.SphereGeometry(.34, 20, 16), skin); face.scale.set(1, .95, .95); head.add(face);
   for (const s of [-1, 1]) { // large anime eyes
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(.105, 20), new THREE.MeshBasicMaterial({ color: A.eyes })); eye.position.set(s * .12, -.01, .318); eye.scale.set(1, 1.3, 1); eye.rotation.y = s * .35;
-    const pup = new THREE.Mesh(new THREE.CircleGeometry(.045, 14), new THREE.MeshBasicMaterial({ color: 0x1a1030 })); pup.position.set(0, -.01, .004); eye.add(pup);
-    const hl = new THREE.Mesh(new THREE.CircleGeometry(.025, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); hl.position.set(.03, .045, .008); eye.add(hl); head.add(eye);
+    const eye = new THREE.Mesh(new THREE.PlaneGeometry(.2, .25), new THREE.MeshBasicMaterial({ map: TEX.eye(A.eyes), transparent: true, alphaTest: .05 })); eye.position.set(s * .125, -.02, .31); eye.rotation.y = s * .38; head.add(eye);
     if (race.ear) { const ear = box(new THREE.ConeGeometry(.07, race.ear === 1 ? .32 : .26, 6), race.ear === 1 ? skin : new THREE.Color(A.hair)); ear.position.set(s * (race.ear === 1 ? .36 : .2), race.ear === 1 ? .02 : .34, 0); ear.rotation.z = -s * (race.ear === 1 ? 1.25 : .25); head.add(ear); }
     if (race.horns) { const h = box(new THREE.ConeGeometry(.06, .3, 6), 0xe8e0d0); h.position.set(s * .2, .33, .02); h.rotation.z = -s * .45; head.add(h); }
     if (race.wings) { const w = box(new THREE.ConeGeometry(.3, 1.1, 4), 0xffffff, .015); w.position.set(s * .35, 1.2, -.3); w.rotation.set(0, 0, s * .9); g.add(w); }

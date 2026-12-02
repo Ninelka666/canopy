@@ -18,7 +18,7 @@ async function start() {
   G.running = true; last = performance.now(); requestAnimationFrame(loop);
   if (G.mode === 'EXPORT') exportLoop();
 }
-const draw = () => R.renderer.render(R.scene, R.camera);
+const draw = () => POST.render();
 function loop(now) {
   if (!G.running || G.mode === 'EXPORT') return;
   acc += Math.min(.25, (now - last) / 1000); last = now;
@@ -37,7 +37,7 @@ async function exportLoop() { // exactly 1/60 s of game time per frame, independ
     $('badge').textContent = 'EXPORT ' + n + ' frames  t=' + (n / 60).toFixed(2) + 's  (Esc = stop)';
   }
 }
-addEventListener('keydown', e => { if (e.code === 'Escape' && G.state === 'dialog') { closeDlg(); return; }
+addEventListener('keydown', e => { if (e.code === 'Escape' && ['dialog', 'shop', 'bag'].includes(G.state)) { closeDlg(); return; }
   if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
 $('go').onclick = start;
 window.__start = start;

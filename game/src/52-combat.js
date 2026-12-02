@@ -50,10 +50,10 @@ EN.spawn = (def, g) => {
 };
 EN.popup = (txt, col, x, y, z, big) => { const c = document.createElement('canvas'); c.width = 192; c.height = 64; const q = c.getContext('2d'); q.font = 'bold ' + (big ? 40 : 34) + 'px system-ui'; q.textAlign = 'center'; q.lineWidth = 6; q.strokeStyle = '#1a1030'; q.strokeText(txt, 96, 44); q.fillStyle = col; q.fillText(txt, 96, 44); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); s.scale.set(2.4, .8, 1); s.position.set(x, y, z); s.renderOrder = 22; R.scene.add(s); EN.pops.push({ s, t: 0 }); };
 PL.maxhp = 100; PL.inv = 0; PL.atkCd = 0; PL.spCd = 0; PL.swing = 0; PL.combo = 0; PL.comboT = 0; PL.block = false; PL.noHit = 0;
-EN.pdmg = () => { const st = HERO.stats(), main = MAIN[HERO.cls] || 'INT'; return (6 + st[main] * 1.3 + PROG.lvl * 1.6) * (INV.blade ? 1.25 : 1); };
+EN.pdmg = () => { const st = HERO.stats(), main = MAIN[HERO.cls] || 'INT'; return (6 + st[main] * 1.3 + PROG.lvl * 1.6 + EQ.stats().dmg) * (INV.blade ? 1.25 : 1) * (G.t < (PROG.might || 0) ? 1.3 : 1); };
 EN.hit = (e, dmg, kb, elem) => {
   if (e.dead) return; let m = 1, tag = ''; if (elem && e.d.weak === elem) { m = 1.5; tag = ' WEAK!'; } else if (elem && e.d.resist === elem) { m = .6; tag = ' resist'; }
-  const crit = Math.random() < .08 + (INV.charm ? .1 : 0) + HERO.stats().LCK * .004; if (crit) m *= 1.8; dmg = Math.round(dmg * m); e.hp -= dmg; e.flash = .12;
+  const crit = Math.random() < .08 + (INV.charm ? .1 : 0) + HERO.stats().LCK * .004 + EQ.stats().crit; if (crit) m *= 1.8; dmg = Math.round(dmg * m); e.hp -= dmg; e.flash = .12;
   const dx = e.x - PL.x, dz = e.z - PL.z, l = Math.hypot(dx, dz) || 1, k = e.d.boss ? kb * .1 : kb; e.kx = dx / l * k; e.kz = dz / l * k; if (e.state === 'idle') e.state = 'chase'; if (e.state === 'wind' && !e.d.boss && kb > 6) { e.state = 'chase'; e.cd = .6; }
   EN.popup(dmg + (crit ? '!' : '') + tag, tag.includes('WEAK') ? '#ffd86a' : crit ? '#ff8aff' : '#ffffff', e.x, e.y + e.bar.h, e.z, crit);
   e.bar.back.visible = e.bar.fill.visible = true; if (e.hp <= 0) EN.die(e);
@@ -61,11 +61,11 @@ EN.hit = (e, dmg, kb, elem) => {
 EN.die = e => {
   e.dead = true; e.g.visible = false; e.rt = G.t + (e.d.boss ? 120 : e.type === 'chief' ? 70 : 45); const c = Math.round(e.d.coins * (1 + PROG.lvl * .1)); INV.coins += c; addXp(Math.round(e.d.xp * (e.lvl || 1)));
   EN.popup('+' + c + 'c', '#ffd86a', e.x, e.y + 1.5, e.z); if (e.d.boss && !INV.heart) { INV.heart = 1; toast('Guardian Heart acquired! Max HP +20'); } QUEST.onKill(e.type);
-  if (G.hash(e.x | 0, e.z | 0, G.frame) % 6 === 0) { INV.herb++; EN.popup('+Moonherb', '#b070ff', e.x, e.y + 2.2, e.z); }
+  const DR = { slime: [['slimegel', .9], ['clay', .2]], wolf: [['wolfpelt', .75], ['wolffang', .45]], goblin: [['gobtooth', .8], ['flint', .3], ['copper', .2]], chief: [['gobtooth', 1], ['gold', .5], ['dragonpepper', .4]], skeleton: [['boneshard', .9], ['coal', .3], ['ghostcap', .12]], boss: [['guardianbark', 1], ['spiritwood', 1], ['moonstone', .6]] }[e.type] || []; let dy = 2.2; for (const [id, ch] of DR) if (Math.random() < ch) { pickMsg(id, 1, 1); EN.popup('+' + ITEMS[id].n, RAR[ITEMS[id].rar].col, e.x, e.y + dy, e.z); dy += .7; }
 };
 EN.ring = (x, z, r, col, t) => { const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, ROOM.height(x, z) + .15, z); R.scene.add(m); EN.rings.push({ m, r, t: 0, dur: t, col }); };
 EN.hurt = (n, e) => {
-  if (PL.roll > 0 || PL.inv > 0 || PL.hp <= 0) return; if (PL.block) { n *= .25; PL.stamina = Math.max(0, PL.stamina - 12); }
+  if (PL.roll > 0 || PL.inv > 0 || PL.hp <= 0) return; n *= 1 - Math.min(.6, EQ.stats().def); if (PL.block) { n *= .25; PL.stamina = Math.max(0, PL.stamina - 12); }
   n = Math.max(1, Math.round(n)); PL.hp -= n; PL.inv = .45; PL.noHit = 6; EN.popup('-' + n, '#ff6a6a', PL.x, PL.y + 2.3, PL.z);
   if (e) { const dx = PL.x - e.x, dz = PL.z - e.z, l = Math.hypot(dx, dz) || 1; PL.kx = dx / l * 6; PL.kz = dz / l * 6; }
   if (PL.hp <= 0) { PL.hp = PL.maxhp; const lost = Math.floor(INV.coins * .15); INV.coins -= lost; PL.x = 0; PL.z = 6; PL.secret = 0; toast('You were defeated. Lost ' + lost + ' coins. Respawned at the village.'); for (const q of EN.list) if (q.state !== 'idle') { q.state = 'idle'; } }
@@ -107,8 +107,8 @@ EN.updateEnemy = (e, dt) => {
 };
 G.use('combat', {
   update(dt) {
-    PL.maxhp = Math.round(70 + HERO.stats().VIT * 4 + PROG.lvl * 6 + (INV.heart ? 20 : 0)); if (PL.hp > PL.maxhp) PL.hp = PL.maxhp;
-    if (G.state === 'play' || G.state === 'dialog') for (const e of EN.list) EN.updateEnemy(e, dt);
+    PL.maxhp = Math.round(70 + HERO.stats().VIT * 4 + PROG.lvl * 6 + (INV.heart ? 20 : 0) + EQ.stats().hp); if (PL.hp > PL.maxhp) PL.hp = PL.maxhp;
+    if (G.state !== 'creator' && G.state !== 'menu') for (const e of EN.list) EN.updateEnemy(e, dt);
     if (G.state !== 'play') return; const k = G.keys;
     PL.atkCd -= dt; PL.spCd -= dt; PL.inv -= dt; PL.noHit -= dt; PL.comboT -= dt; if (PL.comboT <= 0) PL.combo = 0; PL.swing -= dt;
     PL.block = !!k.KeyB && PL.stamina > 1 && PL.roll <= 0; if (PL.block) PL.stamina = Math.max(0, PL.stamina - 10 * dt);
