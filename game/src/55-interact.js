@@ -30,9 +30,9 @@ const Q = {
   field: { t: 'Field Researcher', giver: 'elder', kind: 'collect', n: 15, coins: 120, xp: 120, req: ['herb'], offer: 'Study the grove. Discover 15 different resources (open the Collection in your bag with I).', ready: 'You know the grove well.' },
   naturalist: { t: 'Master Naturalist', giver: 'elder', kind: 'collect', n: 30, coins: 300, xp: 300, give: [['potion', 3]], req: ['field'], offer: 'Discover 30 different resources. The Collection tab tells you where to look.', ready: 'Few know the Tower like you.' },
   grand: { t: 'Grand Collection', giver: 'elder', kind: 'collect', n: 50, coins: 800, xp: 800, give: [['crystal_wand', 1]], req: ['naturalist'], offer: 'Discover 50 different resources. Gather, fish, chop, hunt: every kind counts.', ready: 'Legendary! Take the Crystal Wand.' },
-  chests: { t: "Treasure Hunter's Trail", hidden: 1, kind: 'chests', n: 3, coins: 220, xp: 220, item: 'charm' },
-  mira: { t: "Mira's Locket", hidden: 1, kind: 'locket', coins: 130, xp: 160, karma: 3, item: 'spirit_seed' },
-  slab: { t: 'The Sealed Slab', hidden: 1, kind: 'secret', coins: 160, xp: 260, item: 'blade' },
+  chests: { t: "Treasure Hunter's Trail", hidden: 1, desc: 'A trail of hidden chests. Search behind towers, at pond edges and at the back of ruins.', kind: 'chests', n: 3, coins: 220, xp: 220, item: 'charm' },
+  mira: { t: "Mira's Locket", hidden: 1, desc: "Mira's ghost lost her locket near the southern pond. Find it and return it to her at night in the western ruins.", kind: 'locket', coins: 130, xp: 160, karma: 3, item: 'spirit_seed' },
+  slab: { t: 'The Sealed Slab', hidden: 1, desc: 'The Old Key fits a keyhole somewhere. Look for a glowing slab in the western ruins.', kind: 'secret', coins: 160, xp: 260, item: 'blade' },
 };
 const ITEMTXT = { pie: "Mina's Pie",  heart: 'Guardian Heart (+20 max HP)', charm: "Wanderer's Charm (+crit)", blade: 'Moonlit Blade (+25% dmg)', key: 'Old Key', letter: "Lyra's Letter", locket: "Mira's Locket" };
 const day = () => Math.floor(G.t / G.DAY);
@@ -111,9 +111,14 @@ G.use('interact', {
       $('inv').hidden = $('quest').hidden = false;
       const keyItems = ['heart', 'charm', 'blade', 'key', 'letter', 'pie', 'locket'].filter(k => INV[k]).map(k => ITEMS[k] ? ITEMS[k].n : ITEMTXT[k]).join(', '), kinds = Object.keys(ITEMS).filter(id => INV[id] > 0).length, tot = Object.keys(ITEMS).filter(id => INV[id] > 0).reduce((a, id) => a + INV[id], 0);
       $('inv').textContent = `${HERO.name}   ${tr('Lv')} ${PROG.lvl}   ${tr('XP')} ${PROG.xp}/${PROG.lvl * 30}\n${tr('HP')} ${Math.ceil(PL.hp)}/${PL.maxhp}   ${tr('Coins')} ${INV.coins}\n${tr('Bag')}: ${tot} / ${kinds}  (I)   ${tr('Collection')} ${foundCount()}/54\n${tr('Karma')} ${PROG.karma}   ${tr('Village rep')} ${PROG.rep}\n${tr('Quests done')} ${PROG.count}/${GATE}  ${tr('Portal')}: ${tr(PROG.unlocked ? 'OPEN' : 'sealed')}\n${tr('Relics')} ${Object.keys(RELIC_DEF).filter(k => INV[k]).length}/8` + (keyItems ? '\n' + tr('Special') + ': ' + keyItems : '');
-      const act = Object.keys(Q).filter(id => state(id) === 'active').sort((a, b) => isReady(b) - isReady(a)), line = id => (isReady(id) ? '[' + tr('DONE') + '] ' : '') + Q[id].t + ': ' + (isReady(id) ? tr('report back') : tr(prog(id))), esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'); $('quest').innerHTML = act.length ? act.slice(0, 3).map(id => `<div class="ql">${esc(line(id))}</div>`).join('') + (act.length > 3 ? `<div class="ql dim">${esc(tr('+' + (act.length - 3) + ' more (I)'))}</div>` : '') : `<div class="ql dim">${esc(tr('No active quests.'))}</div>`;
+      const act = Object.keys(Q).filter(id => state(id) === 'active').sort((a, b) => isReady(b) - isReady(a)), line = id => (isReady(id) ? '[' + tr('DONE') + '] ' : '') + Q[id].t + ': ' + (isReady(id) ? tr('report back') : tr(prog(id))), esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'); const qh = act.length ? act.slice(0, 3).map(id => `<div class="ql" data-q="${id}">${esc(line(id))}</div>`).join('') + (act.length > 3 ? `<div class="ql dim">${esc(tr('+' + (act.length - 3) + ' more (I)'))}</div>` : '') : `<div class="ql dim">${esc(tr('No active quests.'))}</div>`; if (qh !== updateTracker.last) { updateTracker.last = qh; $('quest').innerHTML = qh; }
     }
   }
 });
 
 const GREET = { elder: 'The grove listens to those who help it.', guard: 'Stay sharp out there. Monsters do not rest.', baker: 'Welcome to my bakery! Everything is baked fresh.', smith: 'Hot forge, honest metal. What do you need?', fisher: 'Quiet day at the pond. Fish are biting.', herbalist: 'Every plant has a secret. Care to learn one?', hunter: 'The wild is dangerous, but it pays.', scholar: 'Knowledge is the only treasure that grows when shared.', carpenter: 'Wood, nails and patience. That is all it takes.', pip: 'Hi! Wanna play? I found a shiny feather once!' };
+
+function updateTracker() {}
+const GIVER_NAME = { elder: 'Elder Lyra', guard: 'Captain Rowan', baker: 'Baker Mina', smith: 'Smith Gorn', fisher: 'Fisher Olav', herbalist: 'Herbalist Faye', hunter: 'Hunter Brann', scholar: 'Scholar Edric', carpenter: 'Carpenter Wren', pip: 'Pip', merchant: 'Merchant Tobin' };
+const KILL_WHERE = { slime: 'Southern fields', wolf: 'Southern fields, further south', goblin: 'Goblin camp in the east (C on the map)', chief: 'Goblin camp in the east (C on the map)', skeleton: 'Western ruins (R on the map)', boss: 'Boss arena far north (B on the map)' };
+const REACH_WHERE = { tower: 'Watchtower on the northern plateau (T on the map)', cave: 'Cave far in the north-east (V on the map)' };
