@@ -9,10 +9,10 @@ function startRecord() {
   rec.start(1000);
 }
 function renderPanel() {
-  const keep = id => ($(id) ? $(id).value : null), res = keep('res') || '1920x1080', dens = keep('dens') || '1', mode = (document.querySelector('input[name=mode]:checked') || {}).value || 'PLAY';
+  const keep = id => ($(id) ? $(id).value : null), res = keep('res') || 'auto', dens = keep('dens') || '1', mode = (document.querySelector('input[name=mode]:checked') || {}).value || 'PLAY';
   $('panel').innerHTML = `<h1>${tr('TOWER OF INFINITE WORLDS')}</h1><div>${tr('Stage 5: Lyrenvale village, quests, resources, relics')}</div>
   <div id="langrow">${tr('Language')}: <button data-l="en" class="${LANG.cur === 'en' ? 'on' : ''}">English</button><button data-l="ru" class="${LANG.cur === 'ru' ? 'on' : ''}">Русский</button></div>
-  <label>${tr('Resolution')} <select id="res">${['1280x720', '1920x1080', '2560x1440', '3840x2160'].map(v => `<option ${v === res ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+  <label>${tr('Resolution')} <select id="res">${[['auto', tr('Fit window')], ['1280x720', '1280x720'], ['1920x1080', '1920x1080'], ['2560x1440', '2560x1440'], ['3840x2160', '3840x2160']].map(([v, l]) => `<option value="${v}" ${v === res ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>${tr('Density')} <select id="dens">${['1', '1.5', '2'].map(v => `<option value="${v}" ${v === dens ? 'selected' : ''}>${v}x</option>`).join('')}</select></label>
   ${[['PLAY', 'PLAY (external screen recording)'], ['RECORD', 'RECORD (canvas, H.264, ~48 Mbit/s)'], ['EXPORT', 'EXPORT PNG FRAMES (deterministic, 1/60 s steps)']].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${v === mode ? 'checked' : ''}> ${tr(l)}</label>`).join('')}
   <button id="go">${tr('START')}</button>`;
@@ -20,7 +20,7 @@ function renderPanel() {
 }
 async function start() {
   window.__started = true; localize(); $('hint').textContent = tr('WASD move | Shift sprint | Space dodge roll | F interact | J attack | K special | B block | I bag | H salve | Drag mouse or Q/E orbit camera | Esc menu'); document.documentElement.lang = LANG.cur;
-  const [w, h] = $('res').value.split('x').map(Number); G.W = w; G.H = h; G.dens = +$('dens').value;
+  const rv = $('res').value, [w, h] = rv === 'auto' ? [innerWidth & ~1, innerHeight & ~1] : rv.split('x').map(Number); G.W = w; G.H = h; G.dens = +$('dens').value;
   G.mode = document.querySelector('input[name=mode]:checked').value;
   if (G.mode === 'EXPORT') { try { dirHandle = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; } }
   $('panel').hidden = true; $('badge').hidden = G.mode === 'PLAY';

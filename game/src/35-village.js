@@ -60,7 +60,12 @@ VIL.npc = (g, name, role, x, z, app) => {
   const mark = VIL.tag('!', '#ffd86a'); mark.scale.set(1.2, 1.2, 1); g.add(mark);
   ROOM.colliders.push({ x, z, r: .7 }); return { name, role, x, z, y, a, mesh: m, tag, mark };
 };
+VIL.edgeWall = (def, g) => {
+  const S = ROOM.size, r = G.rngFrom(def.seed ^ 0xed9e), pal = [[0x2a7a3e, 0x62b84a], [0x226a3a, 0x4ea046], [0x2f8a42, 0x7ad04a]];
+  for (let i = 0; i < 150; i++) { const t = i / 150 * 4, side = Math.floor(t), u = (t - side) * 2 * S - S, off = S - 1 + r() * 6; const x = side === 0 ? u : side === 1 ? off : side === 2 ? -u : -off, z = side === 0 ? -off : side === 1 ? u : side === 2 ? off : -u; const rad = 5 + r() * 3; FOL.crown(x, ROOM.height(x, z) + rad * .8, z, rad, r, pal[i % 3], 36); }
+};
 VIL.build = (def, g, rnd) => {
+  VIL.edgeWall(def, g);
   VIL.npcs = []; VIL.gath = []; VIL.act = []; VIL.anim = []; VIL.beacons = {}; const r = G.rngFrom(def.seed ^ 0x5bd1);
   if (def.village) {
     VIL.stairs(g);
@@ -82,8 +87,8 @@ VIL.build = (def, g, rnd) => {
   }
   else if (def.boss || G.hash(def.seed, 9) % 100 < 40) VIL.gate(g, def);
   // gatherables: every gatherable item has a home zone; each item is guaranteed at least twice, plus rarity-weighted extras
-  const ZONES = def.village ? { meadow: () => [(r() - .5) * 200, -25 + r() * 165], forest: () => [(r() - .5) * 220, -170 + r() * 125], rocks: () => { const c = [[150, -120], [70, -100], [-70, -60], [110, -30], [-130, -80]][Math.floor(r() * 5)], a = r() * 6.28, d = 6 + r() * 26; return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d]; }, ruins: () => { const a = r() * 6.28, d = 8 + r() * 24; return [POI.ruins.x + Math.cos(a) * d, POI.ruins.z + Math.sin(a) * d]; }, camp: () => { const a = r() * 6.28, d = 8 + r() * 22; return [POI.camp.x + Math.cos(a) * d, POI.camp.z + Math.sin(a) * d]; }, pond: () => { const a = r() * 6.28, d = 8 + r() * 14; return [POI.pond.x + Math.cos(a) * d, POI.pond.z + Math.sin(a) * d]; } } : { meadow: () => [(r() - .5) * ROOM.size * 1.6, (r() - .5) * ROOM.size * 1.6] };
-  const pool = Object.values(ITEMS).filter(i => !['cons', 'gear', 'drop', 'water'].includes(i.cat)).filter(i => ZONES[i.zone] || !def.village), extras = { meadow: 70, forest: 60, rocks: 36, ruins: 14, camp: 12, pond: 0 };
+  const ZONES = def.village ? { meadow: () => [(r() - .5) * 420, -25 + r() * 235], forest: () => [(r() - .5) * 430, -215 + r() * 170], rocks: () => { const c = [[150, -120], [70, -100], [-70, -60], [110, -30], [-130, -80], [-190, 120], [190, 100], [-180, -170], [190, -190], [0, -205], [-200, -20], [200, 20], [-90, 150], [100, 160]][Math.floor(r() * 14)], a = r() * 6.28, d = 6 + r() * 26; return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d]; }, ruins: () => { const a = r() * 6.28, d = 8 + r() * 24; return [POI.ruins.x + Math.cos(a) * d, POI.ruins.z + Math.sin(a) * d]; }, camp: () => { const a = r() * 6.28, d = 8 + r() * 22; return [POI.camp.x + Math.cos(a) * d, POI.camp.z + Math.sin(a) * d]; }, pond: () => { const a = r() * 6.28, d = 8 + r() * 14; return [POI.pond.x + Math.cos(a) * d, POI.pond.z + Math.sin(a) * d]; } } : { meadow: () => [(r() - .5) * ROOM.size * 1.6, (r() - .5) * ROOM.size * 1.6] };
+  const pool = Object.values(ITEMS).filter(i => !['cons', 'gear', 'drop', 'water'].includes(i.cat)).filter(i => ZONES[i.zone] || !def.village), extras = { meadow: 190, forest: 160, rocks: 90, ruins: 14, camp: 12, pond: 0 };
   const place = (it, zone) => { for (let t = 0; t < 12; t++) { const [x, z] = (ZONES[zone] || ZONES.meadow)(); if (Math.abs(x) > ROOM.size - 6 || Math.abs(z) > ROOM.size - 6) continue; if (Math.hypot(x, z) < 5 || (def.village && Math.abs(x) < 4 && z < 2 && z > -60)) continue; if (ROOM.colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.2) || ROOM.pois.some(q => Math.hypot(x - q.x, z - q.z) < q.r - 3 && zone !== 'ruins' && zone !== 'camp')) continue; if (Math.abs(ROOM.height(x + 1, z) - ROOM.height(x, z)) > .8) continue; const e = VIL.gather(it.id, x, z); g.add(e.mesh); VIL.gath.push(e); return; } };
   for (const it of pool) for (let i = 0; i < (def.village ? (it.rar === 'e' ? 1 : 2) : 1); i++) place(it, it.zone);
   const wsum = zone => pool.filter(i => i.zone === zone || !def.village); for (const zone in (def.village ? extras : { meadow: 60 })) { const list = wsum(zone), tot = list.reduce((a, i) => a + RAR[i.rar].w, 0); for (let n = 0; n < (def.village ? extras[zone] : 60); n++) { let q = r() * tot, pick = list[0]; for (const i of list) { q -= RAR[i.rar].w; if (q <= 0) { pick = i; break; } } place(pick, zone); } }

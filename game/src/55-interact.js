@@ -96,7 +96,7 @@ let near = null;
 G.use('interact', {
   update(dt) {
     const play = G.state === 'play'; near = null; let bd = 1e9; const cand = (d, o) => { if (d < bd) { bd = d; near = o; } };
-    for (const e of VIL.gath) { if (!e.alive) { if (G.t > e.t) { e.alive = true; e.mesh.visible = true; } continue; } e.mesh.rotation.y = G.t * .8 + e.x; const d = Math.hypot(PL.x - e.x, PL.z - e.z); if (play && d < 2.4) cand(d, { label: 'Gather ' + ITEMS[e.id].n + ' (' + RAR[ITEMS[e.id].rar].n + ')', fn: () => { e.alive = false; e.mesh.visible = false; e.t = G.t + (ITEMS[e.id].rar === 'c' ? 50 : 100); const n = ITEMS[e.id].rar === 'c' && G.frame % 3 === 0 ? 2 : 1; INV[e.id] = (INV[e.id] || 0) + n; pickMsg(e.id, n); } }); }
+    for (const e of VIL.gath) { if (!e.alive) { if (G.t > e.t) e.alive = true; else continue; } const d = Math.hypot(PL.x - e.x, PL.z - e.z); e.mesh.visible = d < 95; if (!e.mesh.visible) continue; e.mesh.rotation.y = G.t * .8 + e.x; if (play && d < 2.4) cand(d, { label: 'Gather ' + ITEMS[e.id].n + ' (' + RAR[ITEMS[e.id].rar].n + ')', fn: () => { e.alive = false; e.mesh.visible = false; e.t = G.t + (ITEMS[e.id].rar === 'c' ? 50 : 100); const n = ITEMS[e.id].rar === 'c' && G.frame % 3 === 0 ? 2 : 1; INV[e.id] = (INV[e.id] || 0) + n; pickMsg(e.id, n); } }); }
     for (const n of VIL.npcs) {
       const d = Math.hypot(PL.x - n.x, PL.z - n.z); if (d < 9 && n.mesh.visible) n.mesh.rotation.y = Math.atan2(PL.x - n.x, PL.z - n.z); animate(0, n.a.parts);
       const ids = Object.keys(Q).filter(id => Q[id].giver === n.role); n.mark.visible = ids.some(id => avail(id) || isReady(id)); n.mark.position.set(n.x, n.y + 3.6 + Math.sin(G.t * 3) * .2, n.z);
