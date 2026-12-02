@@ -324,6 +324,7 @@ R_({ 'From': 'От кого', 'Hidden quest': 'Скрытый квест', 'Obje
   'A trail of hidden chests. Search behind towers, at pond edges and at the back of ruins.': 'След из тайных сундуков. Ищите за башнями, у края пруда и в глубине руин.', "Mira's ghost lost her locket near the southern pond. Find it and return it to her at night in the western ruins.": 'Призрак Миры потеряла медальон у южного пруда. Найдите его и верните ей ночью в западных руинах.', 'The Old Key fits a keyhole somewhere. Look for a glowing slab in the western ruins.': 'Старый ключ подходит к какой-то замочной скважине. Ищите светящуюся плиту в западных руинах.' });
 rule(/^Find (the .+|.+)$/, m => `Найти: ${tr(m[1])}`);
 R_({ 'Saved game': 'Сохранение', 'CONTINUE': 'ПРОДОЛЖИТЬ', 'NEW GAME': 'НОВАЯ ИГРА', 'Copy save code': 'Скопировать код сохранения', 'Load save code': 'Загрузить код сохранения', 'Start a new game? Your current save will be overwritten.': 'Начать новую игру? Текущее сохранение будет перезаписано.', 'Nothing to save yet.': 'Пока нечего сохранять.', 'Save code copied.': 'Код сохранения скопирован.', 'Copy your save code:': 'Скопируйте код сохранения:', 'Paste a save code:': 'Вставьте код сохранения:', 'Invalid save code.': 'Неверный код сохранения.', 'Saving is blocked in this browser mode. Use the save code in the main menu.': 'Сохранение заблокировано в этом режиме браузера. Используйте код сохранения в главном меню.' });
+R_({ 'Saved (cloud)': 'Сохранено (облако)', 'Saved (browser)': 'Сохранено (браузер)', 'NOT SAVED': 'НЕ СОХРАНЕНО', 'Save now': 'Сохранить', 'Game saved': 'Игра сохранена', 'Saving failed. Use the save code in the main menu.': 'Не удалось сохранить. Используйте код сохранения в главном меню.' });
 // STAGE 1 / render: three.js toon (cel) shading, outlines, sky, lights, fog
 const R = { scene: null, camera: null, renderer: null, sun: null, hemi: null };
 R.toonGrad = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 130, 200, 255]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
@@ -1046,9 +1047,28 @@ const REACH_WHERE = { tower: 'Watchtower on the northern plateau (T on the map)'
 // STAGE 6 / save: autosave to localStorage (every ~15 s, on room change, on quest complete, on exit), Continue / New game, copyable save code
 const SAVE = { key: 'toiw_save_v1', warned: false };
 SAVE.collect = () => ({ v: 1, ts: Date.now(), hero: Object.fromEntries(['name', 'race', 'cls', 'gender', 'hairStyle', 'hair', 'eyes', 'skin', 'outfit', 'height', 'build', 'acc'].map(k => [k, HERO[k]])), prog: PROG, inv: INV, equip: EQUIP, t: G.t, room: [G.roomFloor, G.roomIdx], pos: PL.secret ? [-122, 22] : [PL.x, PL.z], hp: PL.hp });
-SAVE.write = () => { if (!window.__playing) return false; try { localStorage.setItem(SAVE.key, JSON.stringify(SAVE.collect())); return true; } catch (e) { if (!SAVE.warned) { SAVE.warned = true; toast('Saving is blocked in this browser mode. Use the save code in the main menu.'); } return false; } };
-SAVE.read = () => { try { const s = localStorage.getItem(SAVE.key); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
-SAVE.clear = () => { try { localStorage.removeItem(SAVE.key); } catch (e) {} };
+SAVE.status = ''; SAVE.cache = null; SAVE.cloud = null; SAVE.lastKey = ''; SAVE.busy = false;
+SAVE.readLocal = () => { try { const s = localStorage.getItem(SAVE.key); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+SAVE.read = () => { const a = SAVE.readLocal(), b = SAVE.cache; return a && b ? ((b.ts || 0) > (a.ts || 0) ? b : a) : a || b; };
+// cloud save: private per-viewer document in the artifact db (data/users/<id>/save), used when the viewer can write there
+SAVE.initCloud = async () => {
+  try {
+    if (!window.claude || !claude.use) return; const to = new Promise(r => setTimeout(() => r(null), 10000));
+    const [db, user] = await Promise.race([Promise.all([claude.use('db'), claude.use('user')]), to.then(() => [null, null])]); if (!db || !user) return;
+    const id = await user.id(); if (!id) return; const ref = db.collection('data/users/' + id).doc('save'), snap = await ref.get();
+    if (snap.exists) { try { SAVE.cache = JSON.parse(snap.data().json); } catch (e) {} }
+    SAVE.cloud = ref; if (typeof renderPanel === 'function' && !window.__started) renderPanel();
+  } catch (e) { SAVE.cloud = null; }
+};
+SAVE.write = (manual) => {
+  if (!window.__playing) return false; const d = SAVE.collect(), json = JSON.stringify(d); let ok = false;
+  try { localStorage.setItem(SAVE.key, json); ok = true; } catch (e) {}
+  if (SAVE.cloud && !SAVE.busy) { const key = JSON.stringify({ ...d, ts: 0 }); if (key !== SAVE.lastKey || manual) { SAVE.busy = true; SAVE.cloud.set({ json, ts: d.ts }).then(() => { SAVE.lastKey = key; SAVE.status = 'Saved (cloud)'; }).catch(() => { SAVE.cloud = null; SAVE.status = ok ? 'Saved (browser)' : 'NOT SAVED'; }).finally(() => { SAVE.busy = false; }); ok = true; } else ok = true; }
+  if (!SAVE.cloud || !ok) SAVE.status = ok ? 'Saved (browser)' : 'NOT SAVED';
+  if (!ok && !SAVE.warned) { SAVE.warned = true; toast('Saving is blocked in this browser mode. Use the save code in the main menu.'); }
+  if (manual) toast(ok ? 'Game saved' : 'Saving failed. Use the save code in the main menu.'); return ok;
+};
+SAVE.clear = () => { try { localStorage.removeItem(SAVE.key); } catch (e) {} SAVE.cache = null; SAVE.lastKey = ''; if (SAVE.cloud) SAVE.cloud.delete().catch(() => {}); };
 SAVE.apply = d => {
   Object.assign(HERO, d.hero); HERO.rebuild();
   for (const k in INV) delete INV[k]; Object.assign(INV, d.inv); Object.assign(EQUIP, { weapon: null, armor: null, acc: null }, d.equip);
@@ -1059,6 +1079,7 @@ SAVE.code = () => btoa(unescape(encodeURIComponent(JSON.stringify(SAVE.collect()
 SAVE.decode = c => JSON.parse(decodeURIComponent(escape(atob(c.trim()))));
 G.use('save', { update() { if (window.__playing && G.frame % 900 === 0 && (G.state === 'play' || G.state === 'dialog')) SAVE.write(); } });
 addEventListener('beforeunload', () => SAVE.write());
+SAVE.initCloud();
 // STAGE 5 / bag + shop UI: inventory, collection book (all 54 resources with where-to-find hints), relics, equipment, market
 const USE = { salve: () => heal(30), potion: () => heal(80), bread: () => heal(15), tonic: () => { PL.stamina = 100; toast('Stamina restored'); }, elixir: () => { PROG.might = G.t + 90; toast('Elixir of Might: +30% damage for 90 s'); } };
 function heal(n) { PL.hp = Math.min(PL.maxhp, PL.hp + n); EN.popup('+' + n, '#6aff9a', PL.x, PL.y + 2.3, PL.z); }
@@ -1096,12 +1117,12 @@ function renderBag() {
   else if (tab === 'quests') { const act = Object.keys(Q).filter(id => state(id) === 'active').sort((a, c) => isReady(c) - isReady(a)); if (!act.includes(selQ)) selQ = act[0] || null; rows = act.length ? act.map(id => `<div class="irow qrow ${id === selQ ? 'sel' : ''}" data-q="${id}"><span class="nm" style="width:210px;color:${isReady(id) ? '#8aff8a' : '#e8f0ff'}">${tr(Q[id].t)}</span><span class="ds">${isReady(id) ? tr('report back') : tr(prog(id))}</span></div>`).join('') : `<p>${tr('No active quests.')}</p><p style="opacity:.8">${tr('Talk to the villagers (yellow markers on the map).')}</p>`; }
   else if (bagTab === 'Relics') rows = Object.keys(RELIC_DEF).map(id => `<div class="irow" style="${INV[id] ? '' : 'opacity:.55'}">${dot(ITEMS[id])}${INV[id] ? nm(id) : '<span class="nm">???</span>'}<span class="ds">${ITEMS[id].desc}</span><span class="pr">${INV[id] ? tr('owned') : ''}</span></div>`).join('') + `<p style="font-size:12px;opacity:.8">${tr('Relics are keys: sealed gates in other worlds open only for the right relic. Find them in Lyrenvale.')}</p>`;
   else { const ids = Object.keys(ITEMS).filter(id => INV[id] > 0 && (!tab || tab.includes(ITEMS[id].cat))); rows = ids.length ? ids.map(id => { const it = ITEMS[id], eq = EQUIP[it.slot] === id; return `<div class="irow">${dot(it)}${nm(id)}<span class="ds">${it.desc}</span><span class="pr">x${INV[id]}</span>${it.cat === 'cons' ? `<button data-a="use" data-id="${id}">${tr('Use')}</button>` : ''}${it.cat === 'gear' ? `<button data-a="eq" data-id="${id}">${tr(eq ? 'Unequip' : 'Equip')}</button>` : ''}</div>`; }).join('') : `<p>${tr('Nothing here yet. Gather resources with F, loot monsters, or visit the market.')}</p>`; }
-  b.innerHTML = `<h3>${tr('BAG')}  |  ${tr('Coins')} ${INV.coins}  |  ${tr('Collection')} ${foundCount()}/${RES_TOTAL()}</h3><div class="tabs">${Object.keys(CATS).map(t => `<button data-t="${t}" class="${t === bagTab ? 'on' : ''}">${tr(t)}</button>`).join('')}</div>
+  b.innerHTML = `<h3>${tr('BAG')}  |  ${tr('Coins')} ${INV.coins}  |  ${tr('Collection')} ${foundCount()}/${RES_TOTAL()}</h3><div class="tabs">${Object.keys(CATS).map(t => `<button data-t="${t}" class="${t === bagTab ? 'on' : ''}">${tr(t)}</button>`).join('')}<button data-a="savenow" style="float:right">${tr('Save now')}</button></div>
   <div class="cols"><div>${rows}</div>
   ${tab === 'quests' ? `<div class="eqb" style="width:340px">${selQ ? questDetail(selQ) : tr('Click a quest to see details.')}</div>` : ''}${tab === 'quests' ? '' : `<div class="eqb"><b>${tr('EQUIPMENT')}</b>\n${tr('Weapon')}: ${EQUIP.weapon ? ITEMS[EQUIP.weapon].n : '-'}\n${tr('Armor')}: ${EQUIP.armor ? ITEMS[EQUIP.armor].n : '-'}\n${tr('Accessory')}: ${EQUIP.acc ? ITEMS[EQUIP.acc].n : '-'}\n\n<b>${tr('STATS')}</b>\n${tr('Bonus damage')} +${st.dmg}\n${tr('Bonus HP')} +${st.hp}\n${tr('Damage reduction')} ${Math.round(st.def * 100)}%\n${tr('Bonus crit')} +${Math.round(st.crit * 100)}%\n${tr('Move speed')} +${Math.round(st.spd * 100)}%\n${tr('Max HP')} ${PL.maxhp}\n\n${tr('I or Esc to close')}</div>`}</div>`;
 }
 function openBag() { G.state = 'bag'; $('bag').hidden = false; renderBag(); }
-const bagClick = e => { const qr = e.target.closest('[data-q]'); if (qr) { selQ = qr.dataset.q; return renderBag(); } const t = e.target.closest('button'); if (!t) return; if (t.dataset.t) bagTab = t.dataset.t; const id = t.dataset.id; if (t.dataset.a === 'use') useItem(id); if (t.dataset.a === 'eq') { const s = ITEMS[id].slot; EQUIP[s] = EQUIP[s] === id ? null : id; } renderBag(); };
+const bagClick = e => { const qr = e.target.closest('[data-q]'); if (qr) { selQ = qr.dataset.q; return renderBag(); } const t = e.target.closest('button'); if (!t) return; if (t.dataset.t) bagTab = t.dataset.t; const id = t.dataset.id; if (t.dataset.a === 'savenow') SAVE.write(true); if (t.dataset.a === 'use') useItem(id); if (t.dataset.a === 'eq') { const s = ITEMS[id].slot; EQUIP[s] = EQUIP[s] === id ? null : id; } renderBag(); };
 function renderShop(msg) {
   const s = $('shop'), tabs = [...Object.keys(SHOP), 'Sell'];
   let rows = '';
@@ -1175,7 +1196,7 @@ UI.buildCreator = () => {
 UI.enter = () => { G.state = 'play'; G.camDist = 7; G.camPitch = .45; G.camYaw = 0; $('creator').hidden = true; $('hud').hidden = false; $('hint').hidden = false; $('clock').hidden = false; window.__playing = true; };
 UI.go = (f, i) => { G.roomFloor = f; G.roomIdx = i; ROOM.load(f, i); PL.reset(); SAVE.write(); };
 G.onRoom = d => { const B = BIOMES[d.biome]; $('rname').textContent = `${tr('Floor')} ${d.floor} / ${tr('Room')} ${d.idx}  -  ${d.title ? tr(d.title) : B.n}`; $('rinfo').textContent = `${d.types.map(tr).join(' + ')}  |  ${tr('Danger')} ${d.danger}/10  |  ${B.rule}` + (d.boss ? '  |  ' + tr('BOSS') : ''); };
-UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = tr('Day') + ' ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0'); };
+UI.hud = () => { $('hpf').style.width = Math.max(0, PL.hp / PL.maxhp * 100) + '%'; $('stf').style.width = PL.stamina + '%'; const d = (G.t / G.DAY) % 1; $('clock').textContent = tr('Day') + ' ' + (1 + Math.floor(G.t / G.DAY)) + '  ' + String(Math.floor(d * 24)).padStart(2, '0') + ':' + String(Math.floor(d * 24 * 60) % 60).padStart(2, '0') + '   ' + tr(SAVE.status || ''); };
 G.use('ui', { init() { UI.buildCreator(); UI.go(1, 1); HERO.rebuild(); G.state = 'creator'; $('creator').hidden = false; } });
 // STAGE 1 / shell: start panel, PLAY / RECORD / EXPORT PNG FRAMES, fps badge
 let rec = null, dirHandle = null, exporting = false, fpsN = 0, fpsT = performance.now(), last = 0, acc = 0;
@@ -1232,7 +1253,7 @@ async function exportLoop() { // exactly 1/60 s of game time per frame, independ
   }
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && ['dialog', 'shop', 'bag'].includes(G.state)) { closeDlg(); return; }
-  if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
+  if (e.code === 'Escape' && G.running) { SAVE.write();  exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
 renderPanel();
 window.__start = start;
 </script></body></html>

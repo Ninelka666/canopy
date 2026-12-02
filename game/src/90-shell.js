@@ -53,6 +53,6 @@ async function exportLoop() { // exactly 1/60 s of game time per frame, independ
   }
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && ['dialog', 'shop', 'bag'].includes(G.state)) { closeDlg(); return; }
-  if (e.code === 'Escape' && G.running) { exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
+  if (e.code === 'Escape' && G.running) { SAVE.write();  exporting = false; G.running = false; if (rec) rec.stop(); $('panel').hidden = false; } });
 renderPanel();
 window.__start = start;
